@@ -83,7 +83,7 @@ public final class GunModelJitterQa {
                 }
                 suite(false);suite(true);
                 Files.writeString(Path.of("../model-results.json"),new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(Map.of("baselineCommit","e669ea8","maxQuaternionComponentError",maxError,"summaries",summaries,"samples",rows)));
-                Files.writeString(Path.of("../client-report.txt"),"PASS gun model regression: 2 real renderer paths, "+rows.size()+" samples match pre-regression baseline; max quaternion component error="+maxError+"; camera and aim unchanged; hidden=true focused=false\n");
+                Files.writeString(Path.of("../client-report.txt"),"PASS gun model regression: 2 real renderer paths, "+rows.size()+" samples match pre-regression baseline; max quaternion component error="+maxError+"; camera follows frame input; aim unchanged; hidden=true focused=false\n");
                 phase=99;mc.stop();
             }
         }catch(Throwable t){com.mojang.logging.LogUtils.getLogger().error("GUN_MODEL_QA_FAILED",t);try{Files.writeString(Path.of("../client-report.txt"),"FAIL "+t);}catch(Exception ignored){}phase=99;mc.stop();}
@@ -141,13 +141,17 @@ public final class GunModelJitterQa {
                     var cameraEvent=new ViewportEvent.ComputeCameraAngles(mc.gameRenderer.getMainCamera(),partial,p.getViewYRot(partial),p.getViewXRot(partial),0);
                     ClientEvents.onComputeCameraAngles(cameraEvent);
                     var camera=cn.rbq108.nextboundarycornerstone.camera.CameraRotation.rotation(cameraEvent.getYaw(),cameraEvent.getPitch(),cameraEvent.getRoll());
+                    if (floating && angle(camera, aimQuat) > 1e-4) {
+                        throw new AssertionError("Camera lagged behind frame input: " + names[c] + " / " + step + " / " + partial);
+                    }
                     if(previousGun!=null){maxGun=Math.max(maxGun,angle(previousGun,gun));maxCamera=Math.max(maxCamera,angle(previousCamera,camera));}
                     maxOffset=Math.max(maxOffset,angle(new Quaternionf(),gun));previousGun=gun;previousCamera=camera;
                     rows.add(Map.of("case",names[c],"path",path,"step",step,"partial",partial,"gun",List.of(gun.x,gun.y,gun.z,gun.w)));
                 }
             }
-            double[] cameraSteps={0.15000925977013652,0.15001171437147273,0.16771052578456508,0.0,0.6000063655304545};
-            if(Math.abs(maxCamera-cameraSteps[c])>1e-4)throw new AssertionError("base camera changed: "+names[c]+" / "+maxCamera);
+            if (!floating && Math.abs(maxCamera - 0.6000063655304545) > 1e-4) {
+                throw new AssertionError("Ordinary gravity camera changed: " + maxCamera);
+            }
             if(maxGun>1 || (c==3 && maxGun>1e-6))throw new AssertionError("gun jitter: "+names[c]+" / "+maxGun);
             var summary=Map.<String,Object>of("case",names[c],"path",path,"maxGunStepDegrees",maxGun,"maxCameraStepDegrees",maxCamera,"maxGunOffsetDegrees",maxOffset);summaries.add(summary);
             com.mojang.logging.LogUtils.getLogger().info("GUN_MODEL_SUMMARY {}",summary);

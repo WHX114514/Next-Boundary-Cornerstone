@@ -1,6 +1,10 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
+import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
+import cn.rbq108.nextboundarycornerstone.body.FreeLookMath;
+import cn.rbq108.nextboundarycornerstone.camera.CollisionFreeLook;
 import net.minecraft.world.entity.player.Player;
+import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -104,37 +108,22 @@ public abstract class EntityMixin implements RollEntity {
 
             // 记录原始鼠标增量，供 GameRenderer.bobView 的 Mixin 使用
             // 这样手臂摆动就能用干净的鼠标输入驱动，而不是有死锁隐患的欧拉角差值
-            cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.mouseDeltaX = dx; // 纵向（俯仰）
-            cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.mouseDeltaY = dy; // 横向（偏航）
+            GlobalVariables.mouseDeltaX = dx;
+            GlobalVariables.mouseDeltaY = dy;
 
-            if (cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_FreeCameraActive) {
-                if (cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_HeadRotationLocked) {
-                    // 如果头部已被锁定，视角自由随意转动（不受身体基准和限位束缚，绕自身相机轴）
-                    cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.currentQuat.rotateX((float) Math.toRadians(dx));
-                    cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.currentQuat.rotateY((float) Math.toRadians(-dy));
-                } else {
-                    cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookYaw += dy;
-                    cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookPitch += dx;
-
-                    // 第一人称视角限位：左右各自限制 110 度，上下各自限制 90 度
-                    if (net.minecraft.client.Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
-                        cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookYaw = 
-                            cn.rbq108.nextboundarycornerstone.body.FreeLookMath.limitYaw(cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookYaw, true);
-                    } else {
-                        // 第三人称下可以 360° 循环看
-                        cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookYaw = 
-                            net.minecraft.util.Mth.wrapDegrees(cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookYaw);
-                    }
-                    
-                    // Clamp pitch in [-90, 90]
-                    cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookPitch = 
-                        cn.rbq108.nextboundarycornerstone.body.FreeLookMath.clamp(cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.B_freeLookPitch,
-                                cn.rbq108.nextboundarycornerstone.body.FreeLookMath.PITCH);
+            if (GlobalVariables.B_FreeCameraActive && !GlobalVariables.B_HeadRotationLocked) {
+                boolean firstPerson = net.minecraft.client.Minecraft.getInstance().options.getCameraType().isFirstPerson();
+                GlobalVariables.B_freeLookYaw = FreeLookMath.limitYaw(GlobalVariables.B_freeLookYaw + dy, firstPerson);
+                GlobalVariables.B_freeLookPitch = FreeLookMath.clamp(GlobalVariables.B_freeLookPitch + dx, FreeLookMath.PITCH);
+            } else {
+                Quaternionf view = GlobalVariables.currentQuat;
+                Quaternionf beforeMouse = new Quaternionf(view);
+                if (!CollisionFreeLook.turn(dy, dx, 0)) {
+                    view.rotateX((float) Math.toRadians(dx)).rotateY((float) Math.toRadians(-dy));
                 }
-            } else if (!cn.rbq108.nextboundarycornerstone.camera.CollisionFreeLook.turn(dy, dx, 0)) {
-                // 绕x轴是俯仰(dx)，绕Y是偏航(dy)
-                cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.currentQuat.rotateX((float) Math.toRadians(dx));
-                cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables.currentQuat.rotateY((float) Math.toRadians(-dy));
+                // Mouse input arrives after the tick. Carry it into both interpolation endpoints
+                // so only tick-driven rotation is interpolated, even if collision limits the turn.
+                GlobalVariables.prevQuat.mul(beforeMouse.invert().mul(view)).normalize();
             }
 
             cn.rbq108.nextboundarycornerstone.camera.HandSway.turn((net.minecraft.client.player.LocalPlayer)player, dx, dy);
