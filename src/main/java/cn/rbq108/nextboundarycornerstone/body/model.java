@@ -11,7 +11,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 @EventBusSubscriber(modid = main.MODID, value = Dist.CLIENT)
 public class model {
@@ -24,23 +23,12 @@ public class model {
     // 解决 PoseStack 崩溃的绝对安全哨兵集合，记录哪些玩家执行过 pushPose
     private static final java.util.Set<LocalPlayer> PUSHED_PLAYERS = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    private static boolean isRenderingInInventory() {
-        if (net.minecraft.client.Minecraft.getInstance().screen != null) {
-            for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
-                if (element.getClassName().contains("InventoryScreen")) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         if (event.getEntity() instanceof LocalPlayer player && player.getClass().getName().equals("net.minecraft.client.player.LocalPlayer") && GlobalVariables.B_LowGravity) {
             PUSHED_PLAYERS.add(player); // 记录推入标记
 
-            if (isRenderingInInventory()) {
+            if (InventoryRenderContext.activeFor(player)) {
                 PoseStack poseStack = event.getPoseStack();
                 poseStack.pushPose();
                 poseStack.translate(0, -0.3f, 0); // 补偿失重状态下碰撞箱缩短导致的人物偏高
@@ -107,7 +95,7 @@ public class model {
     @SubscribeEvent
     public static void onRenderPlayerPost(RenderPlayerEvent.Post event) {
         if (event.getEntity() instanceof LocalPlayer player && PUSHED_PLAYERS.remove(player)) {
-            if (isRenderingInInventory()) {
+            if (InventoryRenderContext.activeFor(player)) {
                 event.getPoseStack().popPose();
                 return;
             }

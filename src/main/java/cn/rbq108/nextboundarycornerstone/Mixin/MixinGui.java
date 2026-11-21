@@ -3,11 +3,15 @@ package cn.rbq108.nextboundarycornerstone.Mixin;
 import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
 import cn.rbq108.nextboundarycornerstone.VariableLibrary.Config;
 import cn.rbq108.nextboundarycornerstone.camera.CollisionFreeLook;
+import com.llamalad7.mixinextras.sugar.Local;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
@@ -170,6 +174,16 @@ public class MixinGui {
                 guiGraphics.pose().mulPose(new Quaternionf().rotationZ(bodyRollRad));
                 guiGraphics.pose().translate((float) -centerX, (float) -centerY, 0.0f);
             }
+        }
+    }
+
+    @Inject(method = "renderCrosshair", at = @At(value = "INVOKE",
+            target = "Lorg/joml/Matrix4fStack;rotateX(F)Lorg/joml/Matrix4f;", remap = false))
+    private void nextboundary$rollDebugCrosshair(GuiGraphics graphics, DeltaTracker deltaTracker, CallbackInfo ci,
+                                                 @Local Camera camera, @Local Matrix4fStack modelView) {
+        if (GlobalVariables.B_LowGravity) {
+            // GUI 的 Y 轴向下。先乘 Z 旋转，使滚转在俯仰和偏航之后作用于屏幕坐标。
+            modelView.rotateZ(-camera.getRoll() * Mth.DEG_TO_RAD);
         }
     }
 

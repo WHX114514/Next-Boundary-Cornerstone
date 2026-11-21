@@ -1,5 +1,6 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
+import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
 import cn.rbq108.nextboundarycornerstone.rendering.OtherPlayer;
 import cn.rbq108.nextboundarycornerstone.ServeMiao.communication.NetworkHandler;
 import net.minecraft.client.Minecraft;
@@ -20,7 +21,7 @@ public abstract class MixinRemotePlayerModel<T extends LivingEntity> {
 
     @Inject(method = "setupAnim", at = @At("TAIL"))
     private void onSetupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
-        if (entity instanceof Player player) {
+        if (entity instanceof Player player && !InventoryRenderContext.activeFor(player)) {
             // 依旧放过自己模组
             if (player == Minecraft.getInstance().player) return;
 

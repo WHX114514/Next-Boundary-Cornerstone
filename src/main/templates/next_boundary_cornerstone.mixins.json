@@ -23,6 +23,7 @@
     "FlightFloatingMixin"
   ],
   "client": [
+    "InventoryEntityPreviewMixin",
     "PhysicalPlayerRotationMixin",
     "FlightItemUseMixin",
     "SegmentedEyeCameraMixin",

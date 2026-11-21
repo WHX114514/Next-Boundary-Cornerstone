@@ -2,6 +2,7 @@ package cn.rbq108.nextboundarycornerstone.rendering;
 
 import cn.rbq108.nextboundarycornerstone.main;
 import cn.rbq108.nextboundarycornerstone.ServeMiao.communication.NetworkHandler;
+import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
@@ -58,7 +59,7 @@ public class OtherPlayer {
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
-        if (player == Minecraft.getInstance().player) return;
+        if (player == Minecraft.getInstance().player || InventoryRenderContext.activeFor(player)) return;
 
         UUID id = player.getUUID();
         if (NetworkHandler.REMOTE_GRAVITY_STATES.getOrDefault(id, false)) {
