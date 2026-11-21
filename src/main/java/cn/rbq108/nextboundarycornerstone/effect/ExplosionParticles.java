@@ -16,6 +16,19 @@ public final class ExplosionParticles {
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> HIGH_EXPLOSIVE =
             TYPES.register("high_explosive", () -> new SimpleParticleType(true));
 
+    public static final DeferredHolder<ParticleType<?>, ParticleType<ExplosionVisualOptions>> CONTEXTUAL_HIGH_EXPLOSIVE =
+            TYPES.register("high_explosive_context", () -> new ParticleType<ExplosionVisualOptions>(true) {
+                @Override
+                public com.mojang.serialization.MapCodec<ExplosionVisualOptions> codec() {
+                    return ExplosionVisualOptions.CODEC;
+                }
+
+                @Override
+                public net.minecraft.network.codec.StreamCodec<? super net.minecraft.network.RegistryFriendlyByteBuf, ExplosionVisualOptions> streamCodec() {
+                    return ExplosionVisualOptions.STREAM_CODEC;
+                }
+            });
+
     private ExplosionParticles() {}
 
     public static void register(IEventBus bus) {

@@ -34,7 +34,8 @@ You can try it standalone right away: grab the **Basic Backpack** from the Creat
 Active while wearing the **Basic Backpack** (all keys can be rebound in Controls):
 
 - `W / A / S / D`: Move forward / backward / strafe
-- `Space` / `Left Ctrl`: Move up / down (`Left Ctrl` is also bound to Boost by default—feel free to rebind)
+- `Space` / `Left Shift`: Move up / down
+- `Left Ctrl`: Boost while moving forward
 - `Q / E`: Roll left / right
 - `H`: Manual brake
 - `Tab + Inventory / Drop`: Open inventory or drop items (avoids conflicts with `Q / E` rolling)

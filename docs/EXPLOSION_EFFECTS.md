@@ -29,64 +29,86 @@ level.sendParticles(ExplosionEffects.highExplosive(), x, y, z, 1, 0, 0, 0, 0);
 源工程位于 [tools/photon](../tools/photon)，导出资源位于
 [assets/next_boundary_cornerstone/fx](../src/main/resources/assets/next_boundary_cornerstone/fx)。
 两档工程使用相同的基石贴图。导出更新后需重载客户端资源。
-同一客户端最多同时播放四个 Photon 爆炸。已有近景爆炸周围三格内的新爆点优先使用简化版，
+同一客户端最多同时播放四个 Photon 前景爆炸。近景爆炸开始后八 tick 内，周围三格内的新爆点优先使用简化版，
 以限制半透明烟雾的重叠。
 
 联机时 Photon 由各客户端自行安装。基石在客户端将 Photon 2.2.8 的命令通道设为可选，
 因此带 Photon 的客户端可以连接只运行基石的服务端。未安装 Photon 的客户端会使用轻量的原版爆点。
 附属模组依赖基石并调用上述接口即可，Photon 和 LDLib2 只参与基石的可选客户端渲染。
 
-## 视觉层次
+## 环境差分与连射
 
-近景版 `high_explosive` 按以下顺序组织十层，烟雾先绘制：
+普通 API `highExplosive()` 保留原有粒子 ID；它只携带类型，客户端默认按有大气、有重力播放，
+在 `next_boundary_industry:space` 中按真空、失重播放。它无法识别维度内的局部环境区域。
+实际武器应在服务端按**爆点位置**读取环境，使用带参数的 API：
 
-1. `06 Fire-lit rising smoke`：火光照亮的烟团逐渐转为暖灰，上升、膨胀并缓慢消散。
-2. `02 Billowing fireball`：翻滚的火球由白热、金黄变为橙红，并向外扩散。
-3. `02b Copper heat bloom`：爆心保留短暂的铜红热晕。
-4. `01 White-hot flash`：短促的白热闪光突出命中瞬间。
-5. `01b Star flare`：随机旋转的星芒增加闪光层次。
-6. `03 Ground shock ring`：水平冲击环迅速扩张至约十格；目前位于爆点高度，尚未做地面射线定位。
-7. `03b Shock shell`：面向镜头的淡蓝冲击壳补充空中轮廓。
-8. `04 Gold streaks`：金色拉丝向外飞散，受重力影响形成下垂弧线。
-9. `05 Trailing ember arcs`：带辉光拖尾的火星飞散、落地并弹跳，尾端逐渐变细变淡。
-10. `07 Rising cinders`：细小余烬随热流缓慢升起。
-
-简化版 `high_explosive_lite` 保留烟雾、火球、热晕、闪光、星芒、冲击环和金色拉丝七层，
-去掉冲击壳、拖尾火星和上升余烬。烟雾降至 4 个且关闭噪声，火球降至 5 个，拉丝降至 16 个；
-部分寿命和尺寸缩小，冲击环扩张至约七格。客户端距离判定、同屏预算与降级逻辑保持原样。
-
-辉光依赖 Photon 的 Bloom（配置 `enable_bloom`），高亮层使用 `MULTIPLICATIVE` HDR。
-关闭 Bloom 后仍可播放，只是没有辉光。所用贴图为 `blast_glow`、`blast_spark`、`blast_smoke`、
-`blast_fire`、`blast_flare`、`blast_ring`、`blast_ember` 和 `blast_trail`。
-
-弹体三角破片及 `blast_shard.png` 已从基石特效移除，后续由附属模组按弹型提供。
-可选破片资源 ID 的接口接入属于后续工作，本次不改变爆炸包和 API。
-
-### 重新生成
-
-生成器位于 `tools/photon/gen`，仅依赖 JDK（Java 21 或更新版本）。在该目录执行：
-
-```powershell
-javac -d . Nbt.java Gen.java
-java -cp . Gen ..\..\.. orig\high_explosive.fx
+```java
+var visual = ExplosionEffects.highExplosive(vacuum, zeroGravity,
+        Optional.of(ResourceLocation.fromNamespaceAndPath("next_boundary_fighting", "high_explosive_debris")));
+// 不需要弹体碎屑时，第三个参数使用 Optional.empty()。
 ```
 
-输出包括两档 `.fx`（gzip NBT）、对应 `.fxproj`（未压缩 NBT）和六张程序贴图；
-近景版 10 个发射器，简化版 7 个。固定随机种子保证同一输入可重复生成。
-生成器会检查原始模板名称和被覆盖的字段，拒绝将导出目录或已生成的特效当作模板。
-`orig/` 原始备份和编译产物均不入库；保留原始备份，不要用生成结果覆盖它。
+该 API 使用 `high_explosive_context` 粒子，在原版粒子/爆炸包内携带真空、失重两个独立标志和可选碎屑资源 ID，
+不依赖玩家穿戴背包或观察者的位置。服务器和客户端需使用支持该粒子的新版本基石。
+战斗模组导弹从工业模组的氧气区域和重力区域读取环境：主世界重力区域代表失重区，太空中则代表人工重力区；
+主世界氧气命令区域代表真空，太空中则按区域内实际气压判断是否有大气。
 
-新检出仓库没有 `orig/` 时，可从重做前的提交恢复模板。在 `tools/photon/gen` 执行：
+- 有重力：拖尾火星、金色拉丝和弹体碎屑受向下重力影响。
+- 失重：所有运动层重力为零，没有下坠和热浮升；有初始向下速度的碎屑仍可向下飞行。
+- 真空：运动层关闭空气阻力，去掉上升烟雾、漂浮余烬和冲击壳，火团更短促地向外扩张。
+- 大气：保留火球、热晕、白热闪光、星芒、金色拉丝和拖尾火星；烟雾与缓慢余烬独立播放。
+
+近景版和简化版均保留拖尾火星（分别 16 / 6 个），不会因切换简化版而整层消失。
+同一爆点三格内的近景抑制只持续 8 tick（正常速度约 0.4 秒），不再持续到烟雾消失。
+前景最多 4 个爆炸，短时间内最多 2 个近景；烟雾另有 4 个名额，超出时终止最旧烟雾。
+弹体碎屑和表面尘屑与主体共用同一个前景名额。距离、粒子设置和原版回退仍然生效。
+
+## 地面与表面效果
+
+主体资源中不再包含固定高度的水平冲击环。
+有大气时，客户端向下检测 2.5 格内的碰撞表面，仅在朝上的地面播放透明度混合的土色尘浪；
+尘浪位于表面上方少许，不发光。空爆不播放它。
+真空中不播放冲击环，改为检测六个轴向 1.5 格内的最近表面，沿该表面法线喷射短寿命尘屑；
+空旷真空中没有表面尘屑。检测使用已加载区块，不请求远端区块。
+尘屑目前使用统一灰褐色贴图，未按被击中方块的材质染色。
+
+## 资源与编辑
+
+基石的主体有大气/真空、近景/简化、有重力/失重八个组合。
+命名顺序是 `high_explosive[_vacuum][_lite][_zero_g]`，烟雾、地面尘浪和表面尘屑则各自独立。
+附属模组拥有弹体碎屑；碎屑 ID 同样按 `base[_vacuum][_lite][_zero_g]` 选择，缺少碎屑资源不会阻止主体播放。
+战斗模组的导弹碎屑位于它自己的 `assets/next_boundary_fighting/fx/`，没有重新放回基石。
+辉光依赖 Photon 的 `enable_bloom`；关闭时仍能播放，但没有泛光。
+
+调试环境标志可使用：
+
+```text
+/particle next_boundary_cornerstone:high_explosive_context{vacuum:true,zero_gravity:true,debris:"next_boundary_fighting:high_explosive_debris"} ~ ~1 ~ 0 0 0 0 1 force
+```
+
+## 重新生成
+
+在基石的 `tools/photon/gen` 下使用 JDK 21 或更新版本：
+
+```powershell
+javac -encoding UTF-8 -d . Nbt.java Gen.java Verify.java
+java -cp . Gen ..\..\.. orig\high_explosive.fx ..\..\..\..\next_boundary_fighting
+java -cp . Verify ..\..\.. ..\..\..\..\next_boundary_fighting
+```
+
+生成器第三个参数为战斗模组目录；省略时只生成基石资源。
+输出 `.fx`（gzip NBT）及同名 `.fxproj`（未压缩 NBT），两份数据相同；固定种子保证可重复生成。
+`Verify` 检查工程/导出一致、贴图引用、UUID、失重重力、真空阻力、简化版火星及主体无冲击环。
+在 Photon 编辑器中手改工程后须重新导出 `.fx` 并重载资源；再运行生成器会覆盖手动修改。
+
+生成器必须使用原始备份 `orig/high_explosive.fx`，不能使用输出目录中的新版本。
+`orig/` 和 `.class` 均不入库。新检出缺少备份时，可从重做前的提交恢复：
 
 ```powershell
 $templateRoot = (Resolve-Path ..\..\..).Path
 New-Item -ItemType Directory -Force orig | Out-Null
 $templateArchive = Join-Path (Get-Location) 'orig\templates.zip'
-git -C $templateRoot archive --format=zip --output=$templateArchive 39ea55863813b0329268a367ef668098e47d2bbd src/main/resources/assets/next_boundary_cornerstone/fx tools/photon/high_explosive.fxproj tools/photon/high_explosive_lite.fxproj
+git -C $templateRoot archive --format=zip --output=$templateArchive 39ea55863813b0329268a367ef668098e47d2bbd src/main/resources/assets/next_boundary_cornerstone/fx
 Expand-Archive -LiteralPath $templateArchive -DestinationPath orig\snapshot -Force
 Copy-Item orig\snapshot\src\main\resources\assets\next_boundary_cornerstone\fx\*.fx orig\
-Copy-Item orig\snapshot\tools\photon\*.fxproj orig\
 ```
-
-在编辑器中手动修改 `.fxproj` 后，需要重新导出 `.fx` 并重载客户端资源。
-再次运行生成器会覆盖工程、导出资源和程序贴图中的手动修改。

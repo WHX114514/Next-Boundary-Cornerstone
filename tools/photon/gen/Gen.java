@@ -8,15 +8,15 @@ import javax.imageio.ImageIO;
  * Generates the cornerstone high-explosive Photon FX (near + lite) and its procedural textures.
  * Emitters are cloned from the existing exported FX so every compound keeps a structure Photon 2.2.8 accepts.
  *
- * usage: java -cp . Gen <cornerstone-root> <original high_explosive.fx>
+ * usage: java -cp . Gen <cornerstone-root> <original high_explosive.fx> [fighting-root]
  */
 public class Gen {
     static final String NS = "next_boundary_cornerstone";
     static final Random RNG = new Random(1080);
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("usage: java -cp . Gen <cornerstone-root> <original high_explosive.fx>");
+        if (args.length < 2 || args.length > 3) {
+            throw new IllegalArgumentException("usage: java -cp . Gen <cornerstone-root> <original high_explosive.fx> [fighting-root]");
         }
         Path root = Path.of(args[0]).toAbsolutePath().normalize();
         Path res = root.resolve("src/main/resources/assets/" + NS);
@@ -51,17 +51,35 @@ public class Gen {
         }
         RNG.setSeed(1080);
         // Build both variants before writing anything, so invalid template fields fail without partial output.
-        List<Object> nearObjects = build(tpl, true);
-        List<Object> liteObjects = build(tpl, false);
+        Map<String, List<Object>> exports = presets(tpl);
+        Map<String, List<Object>> debris = args.length == 3 ? debrisPresets(tpl) : Map.of();
         Files.createDirectories(texDir);
         Files.createDirectories(fxDir);
         Files.createDirectories(projDir);
         Textures.writeAll(texDir);
 
-        for (boolean near : new boolean[]{true, false}) {
-            List<Object> out = near ? nearObjects : liteObjects;
+        writePresets(root, NS, exports);
+        if (args.length == 3) {
+            Path fighting = Path.of(args[2]).toAbsolutePath().normalize();
+            Path fightingTextures = fighting.resolve("src/main/resources/assets/next_boundary_fighting/textures/effect");
+            Files.createDirectories(fightingTextures);
+            Textures.write(fightingTextures, "blast_shard", 32, (x, y) -> {
+                float mask = y > -0.85f && y < 0.85f && Math.abs(x) < (0.85f - y) * 0.45f ? 1 : 0;
+                return new float[]{1, 1, 1, mask};
+            });
+            writePresets(fighting, "next_boundary_fighting", debris);
+        }
+    }
+
+    static void writePresets(Path root, String namespace, Map<String, List<Object>> presets) throws IOException {
+        Path fxDir = root.resolve("src/main/resources/assets/" + namespace + "/fx");
+        Path projDir = root.resolve("tools/photon");
+        Files.createDirectories(fxDir);
+        Files.createDirectories(projDir);
+        for (var entry : presets.entrySet()) {
+            String base = entry.getKey();
+            List<Object> out = entry.getValue();
             Map<String, Object> fxData = map("fxObjects", new Nbt.ListTag((byte) 10, out));
-            String base = near ? "high_explosive" : "high_explosive_lite";
             Map<String, Object> fx = map("fxData", fxData, "version", 5);
             Nbt.write(fxDir.resolve(base + ".fx"), "", fx, true);
             Map<String, Object> proj = map("data", map("fx", map("fxData", deepCopy(fxData))),
@@ -69,6 +87,119 @@ public class Gen {
             Nbt.write(projDir.resolve(base + ".fxproj"), "", proj, false);
             System.out.println(base + ": " + out.size() + " emitters");
         }
+    }
+
+    static Map<String, List<Object>> presets(Map<String, Map<String, Object>> tpl) {
+        Map<String, List<Object>> result = new LinkedHashMap<>();
+        for (boolean near : new boolean[]{true, false}) {
+            for (boolean zeroGravity : new boolean[]{false, true}) {
+                String detail = near ? "" : "_lite";
+                String motion = zeroGravity ? "_zero_g" : "";
+                for (boolean vacuum : new boolean[]{false, true}) {
+                    List<Object> body = new ArrayList<>();
+                    List<Object> lingering = new ArrayList<>();
+                    for (Object item : build(tpl, near)) {
+                        Map<String, Object> emitter = cast(item);
+                        String name = (String) path(emitter, "data.name");
+                        if (name.startsWith("06  ")) {
+                            if (!vacuum) {
+                                applyEnvironment(emitter, false, zeroGravity);
+                                lingering.add(emitter);
+                            }
+                            continue;
+                        }
+                        if (name.equals("03  Ground shock ring")) continue;
+                        if ((vacuum || zeroGravity) && name.equals("07  Rising cinders")) continue;
+                        if (vacuum && name.equals("03b  Shock shell")) continue;
+                        applyEnvironment(emitter, vacuum, zeroGravity);
+                        if (name.equals("07  Rising cinders")) {
+                            lingering.add(emitter);
+                            continue;
+                        }
+                        if (vacuum && name.equals("02  Billowing fireball")) {
+                            set(emitter, "startLifetime", near ? rc(6, 10) : rc(5, 8));
+                            set(emitter, "startSpeed", rc(4, 7));
+                            set(emitter, "startSize", size3(near ? rc(0.8, 1.4) : rc(0.7, 1.1)));
+                        }
+                        body.add(emitter);
+                    }
+                    if (!vacuum) result.put("high_explosive_smoke" + detail + motion, lingering);
+                    result.put("high_explosive" + (vacuum ? "_vacuum" : "") + detail + motion, body);
+                }
+                result.put("high_explosive_ground_dust" + detail + motion,
+                        List.of(groundDust(tpl, near)));
+                result.put("high_explosive_surface_ejecta" + detail + motion,
+                        List.of(surfaceEjecta(tpl, near, zeroGravity)));
+            }
+        }
+        return result;
+    }
+
+    static void applyEnvironment(Map<String, Object> emitter, boolean vacuum, boolean zeroGravity) {
+        Map<String, Object> physics = cast(path(emitter, "data.config.physics"));
+        if (((Number) physics.get("_enable")).intValue() == 0) return;
+        // Vacuum is not synonymous with zero gravity. Remove buoyancy in vacuum even with gravity.
+        if (zeroGravity || (vacuum && ((Number) path(physics, "gravity.data.number")).doubleValue() < 0))
+            put(physics, "gravity", c(0));
+        if (vacuum) put(physics, "friction", c(1));
+    }
+
+    static Map<String, Object> groundDust(Map<String, Map<String, Object>> tpl, boolean near) {
+        var emitter = clone(tpl.get("01"), "Ground dust wave", 0, 0, 0);
+        texture(emitter, "blast_ring", false, null);
+        set(emitter, "renderer.renderMode", "Horizontal");
+        set(emitter, "startSize", size3(c(1)));
+        set(emitter, "startLifetime", c(near ? 14 : 10));
+        set(emitter, "sizeOverLifetime.size", size3(curve(0, near ? 7 : 5, 0,0.08, 0.4,0.65, 1,1)));
+        set(emitter, "colorOverLifetime.color", gradient(new float[]{0,0.35f, 0.3f,0.2f, 1,0},
+                new float[]{0,0.48f,0.43f,0.34f, 1,0.55f,0.52f,0.45f}));
+        return emitter;
+    }
+
+    static Map<String, Object> surfaceEjecta(Map<String, Map<String, Object>> tpl, boolean near, boolean zeroGravity) {
+        var emitter = clone(tpl.get("05"), "Surface dust ejecta", 0, 0, 0);
+        texture(emitter, "blast_smoke", false, null);
+        burst(emitter, near ? 7 : 3, 0);
+        set(emitter, "simulationSpace", "World");
+        set(emitter, "maxParticles", near ? 7 : 3);
+        set(emitter, "startLifetime", rc(12, 24));
+        set(emitter, "startSpeed", rc(2, 5));
+        set(emitter, "startSize", size3(rc(0.12, 0.3)));
+        set(emitter, "startRotation", list3(c(0),c(0),rc(0,360)));
+        set(emitter, "physics.gravity", c(zeroGravity ? 0 : 0.35));
+        set(emitter, "physics.friction", c(1));
+        set(emitter, "physics.hasCollision", (byte) 1);
+        set(emitter, "sizeOverLifetime.size", size3(curve(0,2, 0,0.3, 1,1)));
+        set(emitter, "colorOverLifetime.color", gradient(new float[]{0,0.6f, 0.3f,0.4f, 1,0},
+                new float[]{0,0.6f,0.56f,0.5f, 1,0.45f,0.43f,0.4f}));
+        set(emitter, "shape.shape", map("type", "cone", "data", map("angle", 65f,
+                "radius", 0.12f, "radiusThickness", 1f, "arc", 360f,
+                "shapeArc", deepCopy(path(tpl.get("05"), "data.config.shape.shape.data.shapeArc")))));
+        return emitter;
+    }
+
+    static Map<String, List<Object>> debrisPresets(Map<String, Map<String, Object>> tpl) {
+        Map<String, List<Object>> result = new LinkedHashMap<>();
+        for (boolean near : new boolean[]{true, false}) for (boolean vacuum : new boolean[]{false,true})
+            for (boolean zeroGravity : new boolean[]{false,true}) {
+                var emitter = clone(tpl.get("04"), "Missile casing debris", 0, 0.1f, 0);
+                texture(emitter, "blast_smoke", false, null);
+                var material = cast(((Nbt.ListTag) path(emitter, "data.config.renderer.materials.payload")).items().getFirst());
+                put(material, "material.data.texture", "next_boundary_fighting:textures/effect/blast_shard.png");
+                burst(emitter, near ? 12 : 4, 0);
+                set(emitter, "maxParticles", near ? 12 : 4);
+                set(emitter, "startLifetime", rc(18, 30));
+                set(emitter, "startSpeed", rc(5, 11));
+                set(emitter, "startSize", size3(rc(0.08, 0.18)));
+                set(emitter, "physics.gravity", c(zeroGravity ? 0 : 0.6));
+                set(emitter, "physics.friction", c(vacuum ? 1 : 0.97));
+                set(emitter, "physics.hasCollision", (byte) 1);
+                set(emitter, "colorOverLifetime.color", gradient(new float[]{0,1, 0.75f,1, 1,0},
+                        new float[]{0,0.55f,0.4f,0.25f, 0.25f,0.22f,0.2f,0.18f, 1,0.16f,0.16f,0.16f}));
+                result.put("high_explosive_debris" + (vacuum ? "_vacuum" : "") + (near ? "" : "_lite")
+                        + (zeroGravity ? "_zero_g" : ""), List.of(emitter));
+            }
+        return result;
     }
 
     // ------------------------------------------------------------------ emitters
@@ -194,11 +325,11 @@ public class Gen {
             list.add(e);
         }
         // --- 05 trailing ember arcs: hot embers thrown out with glowing tails, bouncing on terrain
-        if (near) {
+        {
             var e = clone(streakT, "05  Trailing ember arcs", 0, 0.2f, 0);
             texture(e, "blast_ember", true, new float[]{2.4f, 1.8f, 1.2f});
             set(e, "renderer.renderMode", "Billboard");
-            int n = 16;
+            int n = near ? 16 : 6;
             burst(e, n, 0);
             set(e, "maxParticles", n * 3);
             set(e, "startLifetime", rc(18, 34));
@@ -320,7 +451,7 @@ public class Gen {
         t.put("trailType", "TRAIL");
         Map<String, Object> cfg = cast(t.get("config"));
         // index 0 = oldest tail point, 1 = head
-        put(cfg, "widthOverTrail", curve(0, 0.9f, 0, 0.05f, 1, 1));
+        put(cfg, "widthOverTrail", curve(0, 0.65f, 0, 0.05f, 1, 1));
         put(cfg, "colorOverTrail", gradient(new float[]{0, 0, 0.6f, 0.6f, 1, 1},
                 new float[]{0, 1, 0.3f, 0.06f, 1, 1, 0.85f, 0.5f}));
         put(cfg, "minVertexDistance", 0.04f);

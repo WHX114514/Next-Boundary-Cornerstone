@@ -1,6 +1,8 @@
 package cn.rbq108.nextboundarycornerstone.client.effect;
 
 import cn.rbq108.nextboundarycornerstone.effect.ExplosionParticles;
+import cn.rbq108.nextboundarycornerstone.effect.ExplosionVisualOptions;
+import cn.rbq108.nextboundarycornerstone.effect.ExplosionPlaybackBudget;
 import cn.rbq108.nextboundarycornerstone.main;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
@@ -17,19 +19,15 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Optional;
 
 @EventBusSubscriber(modid = main.MODID, value = Dist.CLIENT)
 public final class ClientExplosionEffects {
-    private static final int MAX_PLAYING = 4;
-    private static final int MAX_NEAR = 2;
     private static final int MAX_FALLBACK_PER_TICK = 2;
-    private static final double NEAR_SEPARATION_SQUARED = 3 * 3;
     private static final boolean HAS_PHOTON = ModList.get().getModContainerById("photon")
             .map(container -> container.getModInfo().getVersion().toString().equals("2.2.8"))
             .orElse(false);
-    private static final List<Active> ACTIVE = new ArrayList<>(MAX_PLAYING);
+    private static final ExplosionPlaybackBudget BUDGET = new ExplosionPlaybackBudget();
     private static ClientLevel activeLevel;
     private static int fallbackCount;
 
@@ -38,7 +36,13 @@ public final class ClientExplosionEffects {
     @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpecial(ExplosionParticles.HIGH_EXPLOSIVE.get(), (type, level, x, y, z, dx, dy, dz) -> {
-            play(level, new Vec3(x, y, z));
+            // Legacy /particle calls only carry a type. Region-aware callers use the contextual API.
+            boolean space = level.dimension().location().toString().equals("next_boundary_industry:space");
+            play(level, new Vec3(x, y, z), new ExplosionVisualOptions(space, space, Optional.empty()));
+            return null;
+        });
+        event.registerSpecial(ExplosionParticles.CONTEXTUAL_HIGH_EXPLOSIVE.get(), (options, level, x, y, z, dx, dy, dz) -> {
+            play(level, new Vec3(x, y, z), options);
             return null;
         });
     }
@@ -60,7 +64,7 @@ public final class ClientExplosionEffects {
         if (HAS_PHOTON && client.player != null) {
             PhotonExplosionEffects.prepare();
         }
-        ACTIVE.removeIf(active -> active.playback().finished());
+        BUDGET.tick();
         fallbackCount = 0;
     }
 
@@ -69,22 +73,23 @@ public final class ClientExplosionEffects {
         changeLevel(null);
     }
 
-    private static void play(ClientLevel level, Vec3 position) {
+    private static void play(ClientLevel level, Vec3 position, ExplosionVisualOptions options) {
         changeLevel(level);
+        BUDGET.tick();
         Minecraft client = Minecraft.getInstance();
         double distance = client.gameRenderer.getMainCamera().getPosition().distanceToSqr(position);
         if (distance > 64 * 64) {
             return;
         }
         ParticleStatus particles = client.options.particles().get();
-        if (HAS_PHOTON && distance <= 48 * 48 && particles != ParticleStatus.MINIMAL && ACTIVE.size() < MAX_PLAYING) {
+        if (HAS_PHOTON && distance <= 48 * 48 && particles != ParticleStatus.MINIMAL && BUDGET.canPlay()) {
             boolean near = distance <= 24 * 24 && particles == ParticleStatus.ALL
-                    && ACTIVE.stream().filter(Active::near).count() < MAX_NEAR
-                    && ACTIVE.stream().noneMatch(active -> active.near()
-                            && active.position().distanceToSqr(position) < NEAR_SEPARATION_SQUARED);
-            Playback playback = PhotonExplosionEffects.play(level, position, near);
+                    && BUDGET.nearAllowed(level.getGameTime(), position.x, position.y, position.z);
+            var playback = PhotonExplosionEffects.play(level, position, near, options);
             if (playback != null) {
-                ACTIVE.add(new Active(near, position, playback));
+                BUDGET.add(near, level.getGameTime(), position.x, position.y, position.z, playback);
+                var smoke = PhotonExplosionEffects.playSmoke(level, position, near, options);
+                if (smoke != null) BUDGET.addSmoke(smoke);
                 return;
             }
         }
@@ -102,16 +107,7 @@ public final class ClientExplosionEffects {
     }
 
     private static void clear() {
-        ACTIVE.forEach(active -> active.playback().stop());
-        ACTIVE.clear();
+        BUDGET.clear();
         fallbackCount = 0;
     }
-
-    interface Playback {
-        boolean finished();
-
-        void stop();
-    }
-
-    private record Active(boolean near, Vec3 position, Playback playback) {}
 }

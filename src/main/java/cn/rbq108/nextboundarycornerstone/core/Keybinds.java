@@ -22,7 +22,7 @@ public class Keybinds {
 
     // 基础移动按键
     public static final KeyMapping B_UP = new KeyMapping("key.test.up", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_SPACE, KEY_CATEGORY);
-    public static final KeyMapping B_DOWN = new KeyMapping("key.test.down", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_CONTROL, KEY_CATEGORY);
+    public static final KeyMapping B_DOWN = new KeyMapping("key.test.down", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_SHIFT, KEY_CATEGORY);
     public static final KeyMapping B_LEFT = new KeyMapping("key.test.left", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_A, KEY_CATEGORY);
     public static final KeyMapping B_RIGHT = new KeyMapping("key.test.right", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_D, KEY_CATEGORY);
     public static final KeyMapping B_FORWARD = new KeyMapping("key.test.forward", KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_W, KEY_CATEGORY);
@@ -37,7 +37,7 @@ public class Keybinds {
             "key.test.rush_button",
             KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_LEFT_CONTROL, // 默认还是 Ctrl，虽然会和 B_DOWN 冲突变红（      不过好歹能改了不是
+            GLFW.GLFW_KEY_LEFT_CONTROL,
             KEY_CATEGORY
     );
 
