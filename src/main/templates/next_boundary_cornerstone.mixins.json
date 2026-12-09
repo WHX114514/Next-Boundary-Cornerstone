@@ -19,6 +19,8 @@
     "SegmentedServerInteractionMixin",
     "TACZSegmentedHitboxMixin",
     "TACZBulletOriginMixin",
+    "CreateRotorCollisionMixin",
+    "CreateRotorPlayerMovementMixin",
     "FlightViewMixin",
     "FlightFloatingMixin"
   ],

@@ -3,6 +3,8 @@ package cn.rbq108.nextboundarycornerstone.event;
 import cn.rbq108.nextboundarycornerstone.main;
 import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
 import cn.rbq108.nextboundarycornerstone.motion.control;
+import cn.rbq108.nextboundarycornerstone.motion.gravity.ClientRotorGravity;
+import cn.rbq108.nextboundarycornerstone.motion.gravity.CreateGravityVersion;
 import cn.rbq108.nextboundarycornerstone.core.KeyPollingHandler;
 import cn.rbq108.nextboundarycornerstone.core.Keybinds;
 import net.minecraft.client.Minecraft;
@@ -35,6 +37,7 @@ public class ClientEvents {
 
     @SubscribeEvent
     public static void onDisconnect(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        if (CreateGravityVersion.supported()) ClientRotorGravity.reset();
         cn.rbq108.nextboundarycornerstone.camera.HandSway.reset(null);
         cn.rbq108.nextboundarycornerstone.motion.SurfaceAdhesion.reset();
         cn.rbq108.nextboundarycornerstone.motion.Rush.reset();
@@ -197,6 +200,7 @@ public class ClientEvents {
         GlobalVariables.B_LowGravity = currentRealState;
         GlobalVariables.prevLowGravity = currentRealState;
         cn.rbq108.nextboundarycornerstone.motion.GravityClose.updateGravityState();
+        var rotorUp = CreateGravityVersion.supported() ? ClientRotorGravity.tick(player) : null;
 
         GlobalVariables.prev_B_Dz = GlobalVariables.B_Dz;
         GlobalVariables.prevQuat.set(GlobalVariables.currentQuat);
@@ -334,15 +338,24 @@ public class ClientEvents {
                 GlobalVariables.headRelQuat.set(targetRelQuat);
             }
 
+            if (rotorUp != null) ClientRotorGravity.alignView(rotorUp);
             cn.rbq108.nextboundarycornerstone.motion.FlightAim.publishAngles(player);
 
             // One ordered movement update per tick, after body orientation is finalized.
             cn.rbq108.nextboundarycornerstone.body.trunk.update();
+            if (rotorUp != null) ClientRotorGravity.alignBody(rotorUp);
             cn.rbq108.nextboundarycornerstone.ServeMiao.communication.PlayerSent.updatePhysicalPose();
             cn.rbq108.nextboundarycornerstone.core.KeyPollingHandler.pollInput();
             cn.rbq108.nextboundarycornerstone.motion.Rush.updateRushState();
             boolean grabbingHandle = cn.rbq108.nextboundarycornerstone.ModCompatible.isGrabbingAeronauticsHandle(player);
-            cn.rbq108.nextboundarycornerstone.motion.calculate.calculateTargetVelocity(grabbingHandle);
+            if (rotorUp == null) {
+                cn.rbq108.nextboundarycornerstone.motion.calculate.calculateTargetVelocity(grabbingHandle);
+            } else {
+                cn.rbq108.nextboundarycornerstone.motion.SurfaceAdhesion.reset();
+                GlobalVariables.B_Vx5 = 0;
+                GlobalVariables.B_Vy5 = 0;
+                GlobalVariables.B_Vz5 = 0;
+            }
 
             GlobalVariables.prevFovModifier = GlobalVariables.currentFovModifier;
             float targetFovMod = GlobalVariables.B_rush ? 12.0f : 0.0f;

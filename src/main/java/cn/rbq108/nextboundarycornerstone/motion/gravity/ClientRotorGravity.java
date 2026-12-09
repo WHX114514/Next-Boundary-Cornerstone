@@ -1,0 +1,70 @@
+package cn.rbq108.nextboundarycornerstone.motion.gravity;
+
+import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
+import cn.rbq108.nextboundarycornerstone.body.trunk;
+import cn.rbq108.nextboundarycornerstone.core.KeyPollingHandler;
+import cn.rbq108.nextboundarycornerstone.core.Keybinds;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+public final class ClientRotorGravity {
+    private static LocalPlayer owner;
+    private static Vector3f cameraUp;
+    private static Vec3 previousUp;
+
+    private ClientRotorGravity() {}
+
+    static boolean connected(Player player) {
+        return player instanceof LocalPlayer client && RotorNetwork.connected(client.connection);
+    }
+
+    public static Vec3 tick(LocalPlayer player) {
+        if (!RotorNetwork.connected(player.connection)) return null;
+        if (owner != player) {
+            owner = player;
+            cameraUp = null;
+            previousUp = null;
+        }
+        CreateGravity.clientTick(player, KeyPollingHandler.isPressed(Keybinds.B_UP) && !GlobalVariables.blockMovementUntilRelease);
+        Vec3 up = CreateGravity.clientUp(player);
+        if (up == null) {
+            cameraUp = null;
+            previousUp = null;
+        }
+        return up;
+    }
+
+    /** Transport the view with the deck and retain the player's look input relative to it. */
+    public static void alignView(Vec3 up) {
+        var view = GlobalVariables.currentQuat;
+        var target = new Vector3f((float) up.x, (float) up.y, (float) up.z);
+        if (cameraUp == null) cameraUp = view.transform(new Vector3f(0, 1, 0)).normalize();
+        if (previousUp != null) {
+            var last = new Vector3f((float) previousUp.x, (float) previousUp.y, (float) previousUp.z);
+            var transport = new Quaternionf().rotationTo(last, target);
+            transport.transform(cameraUp);
+            view.premul(transport);
+        }
+        var settle = new Quaternionf().slerp(new Quaternionf().rotationTo(cameraUp, target), .4f);
+        settle.transform(cameraUp).normalize();
+        view.premul(settle).normalize();
+        previousUp = up;
+    }
+
+    public static void alignBody(Vec3 up) {
+        var view = GlobalVariables.currentQuat;
+        var target = new Vector3f((float) up.x, (float) up.y, (float) up.z);
+        var viewUp = view.transform(new Vector3f(0, 1, 0));
+        trunk.constrainTo(new Quaternionf().rotationTo(viewUp, target).mul(view).normalize());
+    }
+
+    public static void reset() {
+        if (owner != null) CreateGravity.reset(owner);
+        owner = null;
+        cameraUp = null;
+        previousUp = null;
+    }
+}

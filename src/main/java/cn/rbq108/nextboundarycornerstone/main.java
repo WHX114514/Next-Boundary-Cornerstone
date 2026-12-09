@@ -2,6 +2,9 @@
 
 package cn.rbq108.nextboundarycornerstone;
 
+import cn.rbq108.nextboundarycornerstone.motion.gravity.CreateGravity;
+import cn.rbq108.nextboundarycornerstone.motion.gravity.CreateGravityVersion;
+
 import cn.rbq108.nextboundarycornerstone.item.equipment.BasicBackpack;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -165,6 +168,7 @@ public class main
         }
 
         modEventBus.addListener(this::registerNetwork);//手动把registerNetwork 挂载到模组总线上
+        if (CreateGravityVersion.supported()) CreateGravity.registerEvents();
         cn.rbq108.nextboundarycornerstone.effect.ExplosionParticles.register(modEventBus);
     }
 
@@ -229,6 +233,7 @@ public class main
     //@SubscribeEvent
     public void registerNetwork(final RegisterPayloadHandlersEvent event) {
         final PayloadRegistrar registrar = event.registrar(main.MODID + "-compound-physics-9");
+        if (CreateGravityVersion.supported()) CreateGravity.registerNetwork(registrar.optional());
 
         // 注册四元数同步包
         registrar.playBidirectional(

@@ -13,6 +13,10 @@ repositories {
     mavenLocal()
     mavenCentral()
     maven {
+        url = 'https://maven.createmod.net'
+        content { includeGroup 'net.createmod.ponder' }
+    }
+    maven {
         url = 'https://maven.firstdark.dev/snapshots'
         content { includeGroup 'com.lowdragmc.photon'; includeGroup 'com.lowdragmc.ldlib2'; includeGroup 'dev.vfyjxf'; includeGroup 'org.appliedenergistics.yoga' }
     }
@@ -66,6 +70,13 @@ tasks.register('surfaceTest', JavaExec) {
     mainClass = 'cn.rbq108.nextboundarycornerstone.motion.SurfaceAdhesionTests'
 }
 tasks.named('check') { dependsOn tasks.named('surfaceTest') }
+
+tasks.register('artificialGravityTest', JavaExec) {
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.rbq108.nextboundarycornerstone.motion.gravity.ArtificialGravityTests'
+}
+tasks.named('check') { dependsOn tasks.named('artificialGravityTest') }
 
 tasks.register('hitboxTest', JavaExec) {
     dependsOn tasks.named('testClasses')
@@ -241,6 +252,12 @@ dependencies {
     compileOnly 'org.appliedenergistics.yoga:yoga:1.0.0'
     // Official TaCZ NeoForge 1.21.1 build; keep the integration optional at runtime.
     compileOnly "maven.modrinth:SzzJttH8:${tacz_modrinth_version}"
+    compileOnly "maven.modrinth:LNytGWDc:${create_modrinth_version}"
+    // Create bundles Ponder at runtime. Its level wrapper is needed by javac for voxel shapes.
+    compileOnly('net.createmod.ponder:ponder-neoforge:1.0.82+mc1.21.1') { transitive = false }
+    if (providers.gradleProperty('createRuntime').getOrElse('false').toBoolean()) {
+        runtimeOnly "maven.modrinth:LNytGWDc:${create_modrinth_version}"
+    }
     // Opt-in development/GameTest runtime; the dependency is not bundled in the mod JAR.
     if (providers.gradleProperty('taczRuntime').getOrElse('false').toBoolean()) {
         runtimeOnly "maven.modrinth:SzzJttH8:${tacz_modrinth_version}"
@@ -398,6 +415,61 @@ neoForge.runs {
     }
 }
 tasks.named('runFlightCompatibilityServer') { dependsOn tasks.named('prepareDedicatedFlightQa') }
+
+def rotorQaRoot = layout.buildDirectory.dir('rotor-qa').get().asFile
+def rotorClientName = providers.gradleProperty('rotorClientName').getOrElse('RotorPilot')
+tasks.register('prepareRotorQaServer') {
+    doLast {
+        def directory = new File(rotorQaRoot, 'server')
+        directory.mkdirs()
+        new File(directory, 'eula.txt').text = 'eula=true\n'
+        new File(directory, 'server.properties').text = 'server-ip=127.0.0.1\nserver-port=25581\nonline-mode=false\nallow-flight=false\nview-distance=3\nsimulation-distance=3\nspawn-protection=0\nlevel-type=minecraft:flat\ngenerator-settings={"layers":[{"block":"minecraft:bedrock","height":1}],"biome":"minecraft:plains"}\nmax-tick-time=0\nlevel-name=rotor-' + System.nanoTime() + '\n'
+        ['report.txt', 'kick', 'reconnect'].each { new File(rotorQaRoot, it).delete() }
+    }
+}
+tasks.register('prepareRotorQaClient') {
+    doLast {
+        def directory = new File(rotorQaRoot, rotorClientName)
+        new File(directory, 'config').mkdirs()
+        new File(directory, 'config/fml.toml').text = 'earlyWindowControl = false\n'
+        new File(directory, 'options.txt').text = 'fullscreen:false\nsoundCategory_master:0.0\n'
+        new File(directory, 'report.txt').delete()
+    }
+}
+neoForge.runs {
+    rotorQaServer {
+        server()
+        sourceSet = sourceSets.gameTest
+        loadedMods = [surfaceGameTestMod]
+        gameDirectory = new File(rotorQaRoot, 'server')
+        programArgument '--nogui'
+        jvmArguments.addAll '-Xmx1536m', '-XX:ActiveProcessorCount=4'
+        systemProperty 'cornerstone.qa.rotor', 'true'
+    }
+    rotorQaClient {
+        client()
+        sourceSet = sourceSets.clientQa
+        loadedMods = [surfaceClientMainMod, surfaceClientQaMod]
+        gameDirectory = new File(rotorQaRoot, rotorClientName)
+        programArguments.addAll '--username', rotorClientName
+        jvmArguments.addAll '-Xmx1536m', '-XX:ActiveProcessorCount=4', '-Dapple.awt.UIElement=true'
+        systemProperty 'cornerstone.qa.rotor', 'true'
+    }
+}
+tasks.named('runRotorQaServer') {
+    dependsOn tasks.named('prepareRotorQaServer')
+    doLast {
+        def report = new File(rotorQaRoot, 'report.txt')
+        if (!report.isFile() || !report.text.startsWith('PASS ')) throw new GradleException('Rotor server QA failed: ' + report)
+    }
+}
+tasks.named('runRotorQaClient') {
+    dependsOn tasks.named('prepareRotorQaClient')
+    doLast {
+        def report = new File(new File(rotorQaRoot, rotorClientName), 'report.txt')
+        if (!report.isFile() || !report.text.startsWith('PASS ')) throw new GradleException('Rotor client QA failed: ' + report)
+    }
+}
 
 // Reuse the existing standalone surface/preferences suites in disposable hidden profiles.
 neoForge.runs {
