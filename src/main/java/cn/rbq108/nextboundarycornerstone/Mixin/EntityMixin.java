@@ -3,6 +3,7 @@ package cn.rbq108.nextboundarycornerstone.Mixin;
 import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
 import cn.rbq108.nextboundarycornerstone.body.FreeLookMath;
 import cn.rbq108.nextboundarycornerstone.camera.CollisionFreeLook;
+import cn.rbq108.nextboundarycornerstone.motion.gravity.ClientMovingGravity;
 import net.minecraft.world.entity.player.Player;
 import org.joml.Quaternionf;
 import org.spongepowered.asm.mixin.injection.At;
@@ -118,7 +119,7 @@ public abstract class EntityMixin implements RollEntity {
             } else {
                 Quaternionf view = GlobalVariables.currentQuat;
                 Quaternionf beforeMouse = new Quaternionf(view);
-                if (!CollisionFreeLook.turn(dy, dx, 0)) {
+                if (!ClientMovingGravity.turnView(dy, dx) && !CollisionFreeLook.turn(dy, dx, 0)) {
                     view.rotateX((float) Math.toRadians(dx)).rotateY((float) Math.toRadians(-dy));
                 }
                 // Mouse input arrives after the tick. Carry it into both interpolation endpoints

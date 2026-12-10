@@ -4,7 +4,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -21,8 +23,34 @@ public final class ArtificialGravityTests {
         translationAndSampling();
         movingSurfaceContacts();
         walkAcrossDeck();
+        turnOnDeck();
         overload();
         System.out.println("Artificial gravity kinematics and contact checks passed");
+    }
+
+    private static void turnOnDeck() {
+        var up = new Vector3f(-2, .35f, 1).normalize();
+        var view = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), up).rotateX((float) Math.toRadians(35));
+        var initial = view.transform(new Vector3f(0, 0, 1));
+        for (int step = 0; step < 18; step++) {
+            DeckLook.turn(view, up, 10, 0);
+            require(Math.abs(view.transform(new Vector3f(1, 0, 0)).dot(up)) < 1e-5,
+                    "a mouse turn never rolls the view relative to the deck");
+        }
+        var turned = view.transform(new Vector3f(0, 0, 1));
+        require(Math.abs(turned.dot(up) - initial.dot(up)) < 1e-5, "yaw preserves pitch");
+        var oldHeading = new Vector3f(initial).fma(-initial.dot(up), up).normalize();
+        var newHeading = new Vector3f(turned).fma(-turned.dot(up), up).normalize();
+        require(oldHeading.dot(newHeading) < -.99999f, "a 180 degree turn reverses the walking heading");
+
+        DeckLook.turn(view, up, 0, 180);
+        var down = view.transform(new Vector3f(0, 0, 1));
+        require(Math.abs(down.dot(up) + Math.sin(Math.toRadians(89))) < 1e-5,
+                "looking down stops at the deck-relative pitch limit");
+        DeckLook.turn(view, up, 0, -180);
+        var sky = view.transform(new Vector3f(0, 0, 1));
+        require(Math.abs(sky.dot(up) - Math.sin(Math.toRadians(89))) < 1e-5,
+                "looking back up does not invert the view");
     }
 
     private static void constantRotation() {

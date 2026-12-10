@@ -76,6 +76,8 @@ public class ClientEvents {
         GlobalVariables.prevFreeCameraKeyDown = freeCameraKeyDown;
         GlobalVariables.prevFixedCameraKeyDown = fixedCameraKeyDown;
 
+        if (ClientMovingGravity.hasDeckView()) return;
+
         if (freeCameraKeyTapped && !GlobalVariables.B_FreeCameraToggle) {
             mc.player.displayClientMessage(Component.literal("自由视角").withStyle(ChatFormatting.GREEN), true);
         }
@@ -205,8 +207,17 @@ public class ClientEvents {
         GlobalVariables.prevQuat.set(GlobalVariables.currentQuat);
 
         if (GlobalVariables.B_LowGravity) {
+            if (rotorUp != null) {
+                GlobalVariables.B_FreeCameraActive = false;
+                GlobalVariables.B_FreeCameraToggle = false;
+                GlobalVariables.B_HeadRotationLocked = false;
+                GlobalVariables.wasFreeCamera = false;
+                GlobalVariables.blockMovementUntilRelease = false;
+                GlobalVariables.currentRollVelocity = 0;
+            }
+
             //roll轴旋转逻辑
-            if (!KeyPollingHandler.isPressed(Keybinds.B_ACTION_MODIFIER) && !GlobalVariables.B_FreeCameraActive) {
+            if (rotorUp == null && !KeyPollingHandler.isPressed(Keybinds.B_ACTION_MODIFIER) && !GlobalVariables.B_FreeCameraActive) {
                 if (KeyPollingHandler.isPressed(Keybinds.B_ROLL_LEFT)) control.B_INroll = -1;
                 else if (KeyPollingHandler.isPressed(Keybinds.B_ROLL_RIGHT)) control.B_INroll = 1;
                 else control.B_INroll = 0;

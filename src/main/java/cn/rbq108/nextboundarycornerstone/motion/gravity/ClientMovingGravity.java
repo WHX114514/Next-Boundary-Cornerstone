@@ -53,6 +53,16 @@ public final class ClientMovingGravity {
         return (KeyPollingHandler.isPressed(positive) ? 1 : 0) - (KeyPollingHandler.isPressed(negative) ? 1 : 0);
     }
 
+    public static boolean hasDeckView() {
+        return cameraUp != null;
+    }
+
+    public static boolean turnView(float yaw, float pitch) {
+        if (!hasDeckView()) return false;
+        DeckLook.turn(GlobalVariables.currentQuat, cameraUp, yaw, pitch);
+        return true;
+    }
+
     /** Transport the view with the deck and retain the player's look input relative to it. */
     public static void alignView(Vec3 up) {
         var view = GlobalVariables.currentQuat;

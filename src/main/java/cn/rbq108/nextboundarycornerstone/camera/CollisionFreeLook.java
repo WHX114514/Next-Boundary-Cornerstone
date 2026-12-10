@@ -3,6 +3,7 @@ package cn.rbq108.nextboundarycornerstone.camera;
 import cn.rbq108.nextboundarycornerstone.VariableLibrary.GlobalVariables;
 import cn.rbq108.nextboundarycornerstone.body.FreeLookMath;
 import cn.rbq108.nextboundarycornerstone.body.SegmentedHitboxPose;
+import cn.rbq108.nextboundarycornerstone.motion.gravity.ClientMovingGravity;
 import net.minecraft.client.Minecraft;
 import org.joml.Quaternionf;
 
@@ -25,7 +26,8 @@ public final class CollisionFreeLook {
     }
 
     public static void accept(SegmentedHitboxPose pose, boolean blocked) {
-        if (!blocked || GlobalVariables.B_FreeCameraActive || GlobalVariables.B_HeadRotationLocked) {
+        if (!blocked || ClientMovingGravity.hasDeckView()
+                || GlobalVariables.B_FreeCameraActive || GlobalVariables.B_HeadRotationLocked) {
             reset();
             return;
         }
