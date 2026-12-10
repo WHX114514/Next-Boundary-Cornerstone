@@ -15,7 +15,6 @@ public abstract class BackgroundWindowMixin {
             remap = false))
     private void surfaceqa$backgroundWindow(CallbackInfo ci) {
         if (Boolean.getBoolean("cornerstone.preferences.qa") || Boolean.getBoolean("cornerstone.qa.compat") || Boolean.getBoolean("cornerstone.qa.dedicated")
-                || Boolean.getBoolean("cornerstone.qa.rotor")
                 || Boolean.getBoolean("cornerstone.hitbox.visual")
                 || Boolean.getBoolean("cornerstone.surface.qa") && !Boolean.getBoolean("cornerstone.surface.physical")) {
             GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);

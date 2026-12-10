@@ -19,9 +19,9 @@ final class RotorNetwork {
 
     static void register(PayloadRegistrar registrar) {
         registrar.playToClient(State.TYPE, State.CODEC, (state, context) ->
-                CreateGravity.receive(context.player(), state));
+                MovingGravity.receive(context.player(), state));
         registrar.playToServer(Kick.TYPE, Kick.CODEC, (kick, context) -> {
-            if (context.player() instanceof ServerPlayer player) CreateGravity.kick(player, kick.rotor());
+            if (context.player() instanceof ServerPlayer player) MovingGravity.kick(player, kick.rotor());
         });
     }
 

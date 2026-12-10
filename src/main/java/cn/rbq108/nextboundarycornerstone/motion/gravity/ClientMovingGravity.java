@@ -10,26 +10,29 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-public final class ClientRotorGravity {
+public final class ClientMovingGravity {
     private static LocalPlayer owner;
     private static Vector3f cameraUp;
     private static Vec3 previousUp;
 
-    private ClientRotorGravity() {}
+    private ClientMovingGravity() {}
 
     static boolean connected(Player player) {
         return player instanceof LocalPlayer client && RotorNetwork.connected(client.connection);
     }
 
     public static Vec3 tick(LocalPlayer player) {
-        if (!RotorNetwork.connected(player.connection)) return null;
+        if (!MovingGravity.hasProvider(player.level()) || !RotorNetwork.connected(player.connection)) {
+            if (owner != null) reset();
+            return null;
+        }
         if (owner != player) {
             owner = player;
             cameraUp = null;
             previousUp = null;
         }
-        CreateGravity.clientTick(player, KeyPollingHandler.isPressed(Keybinds.B_UP) && !GlobalVariables.blockMovementUntilRelease);
-        Vec3 up = CreateGravity.clientUp(player);
+        MovingGravity.clientTick(player, KeyPollingHandler.isPressed(Keybinds.B_UP) && !GlobalVariables.blockMovementUntilRelease);
+        Vec3 up = MovingGravity.clientUp(player);
         if (up == null) {
             cameraUp = null;
             previousUp = null;
@@ -62,7 +65,7 @@ public final class ClientRotorGravity {
     }
 
     public static void reset() {
-        if (owner != null) CreateGravity.reset(owner);
+        if (owner != null) MovingGravity.reset(owner);
         owner = null;
         cameraUp = null;
         previousUp = null;

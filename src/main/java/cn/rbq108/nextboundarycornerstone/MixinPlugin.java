@@ -37,10 +37,6 @@ public class MixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.equals("cn.rbq108.nextboundarycornerstone.Mixin.CreateRotorCollisionMixin")
-                || mixinClassName.equals("cn.rbq108.nextboundarycornerstone.Mixin.CreateRotorPlayerMovementMixin")) {
-            return cn.rbq108.nextboundarycornerstone.motion.gravity.CreateGravityVersion.supported();
-        }
         if (mixinClassName.equals("cn.rbq108.nextboundarycornerstone.Mixin.PhotonNetworkingMixin")) {
             var mods = FMLLoader.getLoadingModList();
             var photon = mods == null ? null : mods.getModFileById("photon");

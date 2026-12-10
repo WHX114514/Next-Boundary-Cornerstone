@@ -14,9 +14,7 @@ public abstract class ClientPositionCorrectionMixin {
     private void nextboundary$resetSurfaceAfterTeleport(ClientboundPlayerPositionPacket packet, CallbackInfo ci) {
         // Includes short same-dimension teleports and server position corrections.
         SurfaceAdhesion.reset();
-        if (cn.rbq108.nextboundarycornerstone.motion.gravity.CreateGravityVersion.supported()) {
-            cn.rbq108.nextboundarycornerstone.motion.gravity.ClientRotorGravity.reset();
-        }
+        cn.rbq108.nextboundarycornerstone.motion.gravity.ClientMovingGravity.reset();
         cn.rbq108.nextboundarycornerstone.camera.CollisionFreeLook.reset();
     }
 }
