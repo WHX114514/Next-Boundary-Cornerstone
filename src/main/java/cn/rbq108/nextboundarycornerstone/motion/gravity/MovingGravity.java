@@ -3,6 +3,8 @@ package cn.rbq108.nextboundarycornerstone.motion.gravity;
 import cn.rbq108.nextboundarycornerstone.body.collision.CompoundCollisionMath;
 import cn.rbq108.nextboundarycornerstone.body.collision.SegmentedPhysics;
 import cn.rbq108.nextboundarycornerstone.api.MovingFrameProvider;
+import cn.rbq108.nextboundarycornerstone.api.MovingGravityReading;
+import cn.rbq108.nextboundarycornerstone.motion.FlightAim;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.core.Direction;
@@ -53,6 +55,22 @@ public final class MovingGravity {
         return PROVIDERS.containsKey(level.dimension());
     }
 
+    public static MovingGravityReading readGravity(Entity frame, Vec3 point, Direction face) {
+        Level level = frame.level();
+        var provider = PROVIDERS.get(level.dimension());
+        if (provider == null || frame.isRemoved() || !level.tickRateManager().runsNormally()) return null;
+        var history = WORLDS.computeIfAbsent(level, ignored -> new WorldState(provider)).frame(frame);
+        return history.ready() ? RotorContact.reading(history.down(point), face) : null;
+    }
+
+    public static double limitPropulsion(Player player, double propulsionLimit) {
+        var state = state(player);
+        if (state == null || state.inheritedSpeed <= propulsionLimit) return propulsionLimit;
+        // Once inherited momentum has been spent, propulsion cannot restore it above the normal limit.
+        state.inheritedSpeed = Math.min(state.inheritedSpeed, player.getDeltaMovement().length());
+        return Math.max(propulsionLimit, state.inheritedSpeed);
+    }
+
     /** The adapter may suppress its own collision for the local player once the protocol is available. */
     public static boolean ownsClientCollision(Player player) {
         if (!player.level().isClientSide || !player.isLocalPlayer() || !SegmentedPhysics.enabled(player)) return false;
@@ -72,14 +90,19 @@ public final class MovingGravity {
         state.clientDrift = player.distanceToSqr(x, y, z) > tolerance * tolerance;
     }
 
-    static void clientTick(Player player, boolean kickPressed) {
+    static void clientTick(Player player, boolean kickPressed, int forward, int strafe) {
         Level level = player.level();
         MovingFrameProvider provider = PROVIDERS.get(level.dimension());
         if (provider == null || !level.tickRateManager().runsNormally()) return;
         var world = WORLDS.computeIfAbsent(level, ignored -> new WorldState(provider));
+        var state = world.players.get(player);
+        if (state != null) {
+            state.forward = forward;
+            state.strafe = strafe;
+        }
         world.tick(player);
         world.prune(level);
-        var state = world.players.get(player);
+        state = world.players.get(player);
         if (state != null && kickPressed && !state.kickDown && state.support != null && state.up != null) {
             PacketDistributor.sendToServer(new RotorNetwork.Kick(state.support.rotor));
             world.release(player, state, true);
@@ -92,17 +115,36 @@ public final class MovingGravity {
         return state == null || state.support == null ? null : state.up;
     }
 
+    public static float walkingSpeed(Player player) {
+        var state = state(player);
+        return state == null || state.support == null ? 0 : (float) state.relativeMotion.length();
+    }
+
     static void receive(Player player, RotorNetwork.State packet) {
         MovingFrameProvider provider = PROVIDERS.get(player.level().dimension());
         if (provider == null || !player.level().isClientSide || !player.isLocalPlayer()) return;
         var world = WORLDS.computeIfAbsent(player.level(), ignored -> new WorldState(provider));
         var state = world.players.computeIfAbsent(player, ignored -> new PlayerState(player.position()));
+        var previousDeck = state.support;
         state.support = packet.rotor() == null ? null : new Support(packet.rotor(), packet.contactOrVelocity(), packet.face());
+        if (previousDeck != null && state.support != null && previousDeck.rotor.equals(state.support.rotor)
+                && previousDeck.face == state.support.face && previousDeck.contact.distanceToSqr(state.support.contact) < .0025) return;
         state.up = null;
         state.velocity = Vec3.ZERO;
+        state.relativeMotion = Vec3.ZERO;
+        state.inheritedSpeed = state.support == null ? packet.contactOrVelocity().length() : 0;
         state.position = packet.position();
         player.setPos(state.position);
         player.setDeltaMovement(state.support == null ? packet.contactOrVelocity() : Vec3.ZERO);
+    }
+
+    static void walk(ServerPlayer player, RotorNetwork.Walk packet) {
+        var state = state(player);
+        if (state == null || state.support == null || !state.support.rotor.equals(packet.rotor())) return;
+        Vec3 direction = packet.direction(state.support.face);
+        state.walkStopped |= direction.lengthSqr() == 0 && state.walkIntent.lengthSqr() != 0;
+        state.walkIntent = direction;
+        state.lastWalkInput = player.level().getGameTime();
     }
 
     static void kick(ServerPlayer player, UUID rotor) {
@@ -162,11 +204,18 @@ public final class MovingGravity {
     private static final class PlayerState {
         Vec3 position;
         Vec3 velocity = Vec3.ZERO;
+        Vec3 relativeMotion = Vec3.ZERO;
+        Vec3 walkIntent = Vec3.ZERO;
         Vec3 up;
         Support support;
+        RotorNetwork.Walk sentWalk;
         boolean kickDown;
         boolean clientDrift;
+        boolean walkStopped;
+        double inheritedSpeed;
         long lastSync;
+        long lastWalkInput;
+        int forward, strafe;
         int releaseDelay;
 
         PlayerState(Vec3 position) { this.position = position; }
@@ -208,6 +257,8 @@ public final class MovingGravity {
                 // the assembly or a corrected pose. The server alone decides loss of load.
                 if (level.isClientSide) return;
                 release(player, state, false);
+                state.position = player.position();
+                return;
             }
             resolveContact(player, state, from, candidates);
             if (state.releaseDelay > 0) state.releaseDelay--;
@@ -237,13 +288,62 @@ public final class MovingGravity {
             for (var rotor : candidates) {
                 if (!rotor.getUUID().equals(deck.rotor)) continue;
                 var history = frame(rotor);
-                // The client can receive support before it has three samples, or briefly see a different bearing angle.
-                boolean loaded = player.level().isClientSide
-                        || history.ready() && RotorContact.supports(history.down(deck.contact), deck.face, true);
-                if (loaded && fitsDeck(provider, rotor, player, deck) && stand(player, state, history)) return true;
-                break;
+                Vec3 normal = RotorContact.face(deck.face);
+                if (history.previous != null) state.velocity = history.velocity(deck.center(player))
+                        .add(history.current.worldDirection(state.relativeMotion));
+                if (!player.level().isClientSide && !RotorContact.supports(history.down(deck.contact), deck.face, true)) return false;
+                Vec3 direction = walkingDirection(player, state, history, normal);
+                if (direction.lengthSqr() == 0) {
+                    state.relativeMotion = Vec3.ZERO;
+                    if (fitsDeck(provider, rotor, player, deck) && stand(player, state, history)) return true;
+                    break;
+                }
+                return walkDeck(rotor, player, state, history, normal, direction.scale(DeckWalk.SPEED));
             }
             return false;
+        }
+
+        private Vec3 walkingDirection(Player player, PlayerState state, FrameKinematics.History history, Vec3 normal) {
+            long tick = player.level().getGameTime();
+            if (!player.level().isClientSide) return tick - state.lastWalkInput <= 10 ? state.walkIntent : Vec3.ZERO;
+            if (!ClientMovingGravity.canWalk(player)) return Vec3.ZERO;
+            Vec3 input = Vec3.ZERO;
+            if (state.forward != 0 || state.strafe != 0) {
+                var look = history.current.localDirection(FlightAim.rotate(player, 0, 0, 1));
+                var right = history.current.localDirection(FlightAim.rotate(player, -1, 0, 0));
+                input = DeckWalk.intent(look, right, normal, state.forward, state.strafe);
+            }
+            var packet = RotorNetwork.Walk.from(state.support.rotor, input);
+            if (!packet.equals(state.sentWalk) || input.lengthSqr() > 0 && tick - state.lastWalkInput >= 4) {
+                PacketDistributor.sendToServer(packet);
+                state.sentWalk = packet;
+                state.lastWalkInput = tick;
+            }
+            return packet.direction(state.support.face);
+        }
+
+        private boolean walkDeck(Entity rotor, Player player, PlayerState state, FrameKinematics.History history,
+                                 Vec3 normal, Vec3 desired) {
+            Support deck = state.support;
+            AABB body = standingBox(player, deck, normal);
+            double stepHeight = .5 * player.getScale();
+            AABB area = body.expandTowards(desired).inflate(Math.abs(normal.x) * stepHeight + .004,
+                    Math.abs(normal.y) * stepHeight + .004, Math.abs(normal.z) * stepHeight + .004);
+            var step = DeckWalk.walk(body, provider.collisionBoxes(rotor, area), desired, normal, stepHeight);
+            var next = new Support(deck.rotor, deck.contact.add(step.movement()), deck.face);
+            if (!step.supported() && player.level().isClientSide) {
+                state.relativeMotion = Vec3.ZERO;
+                return stand(player, state, history);
+            }
+            state.support = next;
+            state.relativeMotion = DeckWalk.tangent(step.movement(), normal);
+            if (!stand(player, state, history)) {
+                state.support = deck;
+                state.relativeMotion = Vec3.ZERO;
+                return stand(player, state, history);
+            }
+            return step.supported() && (player.level().isClientSide
+                    || RotorContact.supports(history.down(next.contact), next.face, true));
         }
 
         private void resolveContact(Player player, PlayerState state, Vec3 from, List<? extends Entity> candidates) {
@@ -273,6 +373,7 @@ public final class MovingGravity {
                         && !player.level().isClientSide) {
                     state.support = new Support(nearest.rotor.getUUID(), hit.surfacePoint(), hit.face());
                     if (fitsDeck(provider, nearest.rotor, player, state.support) && stand(player, state, history)) {
+                        state.inheritedSpeed = 0;
                         sync(player, state, Vec3.ZERO);
                         return;
                     }
@@ -295,13 +396,17 @@ public final class MovingGravity {
             if (!place(player, position)) return false;
             state.position = player.position();
             state.up = history.current.worldDirection(RotorContact.face(deck.face));
-            if (history.previous != null) state.velocity = history.velocity(deck.contact);
+            if (history.previous != null) state.velocity = history.velocity(deck.center(player))
+                    .add(history.current.worldDirection(state.relativeMotion));
             player.setDeltaMovement(Vec3.ZERO);
             player.fallDistance = 0;
             if (player instanceof ServerPlayer serverPlayer) {
                 // Keep vanilla's last-good positions in the same coordinate system as the carried player.
                 serverPlayer.connection.resetPosition();
-                if (state.clientDrift && player.level().getGameTime() - state.lastSync >= 10) sync(player, state, Vec3.ZERO);
+                if (state.walkStopped || state.clientDrift && player.level().getGameTime() - state.lastSync >= 5) {
+                    sync(player, state, Vec3.ZERO);
+                    state.walkStopped = false;
+                }
             }
             return true;
         }
@@ -312,7 +417,12 @@ public final class MovingGravity {
             if (kick && state.up != null) velocity = velocity.add(state.up.scale(KICK_SPEED));
             state.support = null;
             state.up = null;
-            state.releaseDelay = kick ? 4 : 1;
+            state.releaseDelay = 4;
+            state.relativeMotion = Vec3.ZERO;
+            state.walkIntent = Vec3.ZERO;
+            state.sentWalk = null;
+            state.walkStopped = false;
+            state.inheritedSpeed = velocity.length();
             state.position = player.position();
             player.setDeltaMovement(velocity);
             sync(player, state, velocity);
@@ -331,19 +441,20 @@ public final class MovingGravity {
 
     private static boolean fitsDeck(MovingFrameProvider provider, Entity rotor, Player player, Support support) {
         Vec3 normal = RotorContact.face(support.face);
-        Vec3 inside = support.contact.subtract(normal.scale(RotorContact.SKIN));
-        Vec3 outside = support.contact.add(normal.scale(RotorContact.SKIN));
-        var dimensions = player.getDimensions(Pose.STANDING);
-        double width = dimensions.width();
-        double height = dimensions.height();
-        var standing = AABB.ofSize(support.center(player), normal.x == 0 ? width : height,
-                normal.y == 0 ? width : height, normal.z == 0 ? width : height);
-        boolean deckPresent = false;
-        for (var box : provider.collisionBoxes(rotor, standing.expandTowards(inside.subtract(outside).scale(2)))) {
+        var standing = standingBox(player, support, normal);
+        Vec3 probe = normal.scale(-2 * RotorContact.SKIN);
+        AABB belowFeet = standing.move(probe);
+        boolean supported = false;
+        for (var box : provider.collisionBoxes(rotor, standing.expandTowards(probe))) {
             if (CompoundCollisionMath.overlaps(standing, box)) return false;
-            if (box.inflate(1.0e-7).contains(inside) && !box.contains(outside)) deckPresent = true;
+            if (CompoundCollisionMath.overlaps(belowFeet, box)) supported = true;
         }
-        return deckPresent;
+        return supported;
+    }
+
+    private static AABB standingBox(Player player, Support support, Vec3 normal) {
+        var dimensions = player.getDimensions(Pose.STANDING);
+        return DeckWalk.box(support.center(player), normal, dimensions.width(), dimensions.height());
     }
 
     private static void sync(Player player, PlayerState state, Vec3 velocity) {

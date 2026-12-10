@@ -23,10 +23,17 @@ final class RotorNetwork {
         registrar.playToServer(Kick.TYPE, Kick.CODEC, (kick, context) -> {
             if (context.player() instanceof ServerPlayer player) MovingGravity.kick(player, kick.rotor());
         });
+        registrar.playToServer(Walk.TYPE, Walk.CODEC, (walk, context) -> {
+            if (context.player() instanceof ServerPlayer player) MovingGravity.walk(player, walk);
+        });
     }
 
     static boolean connected(ICommonPacketListener connection) {
         return NetworkRegistry.hasChannel(connection, State.TYPE.id());
+    }
+
+    static boolean canWalk(ICommonPacketListener connection) {
+        return NetworkRegistry.hasChannel(connection, Walk.TYPE.id());
     }
 
     /** A deck contact on entry, or world velocity on exit. Position corrects transition drift. */
@@ -60,5 +67,31 @@ final class RotorNetwork {
                 (kick, buffer) -> buffer.writeUUID(kick.rotor), buffer -> new Kick(buffer.readUUID()));
 
         @Override public Type<Kick> type() { return TYPE; }
+    }
+
+    /** Signed, quantized input direction in the current deck's coordinates. */
+    record Walk(UUID rotor, byte x, byte y, byte z) implements CustomPacketPayload {
+        static final Type<Walk> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(main.MODID, "rotor_walk"));
+        static final StreamCodec<FriendlyByteBuf, Walk> CODEC = StreamCodec.ofMember(Walk::write,
+                buffer -> new Walk(buffer.readUUID(), buffer.readByte(), buffer.readByte(), buffer.readByte()));
+
+        static Walk from(UUID rotor, Vec3 direction) {
+            return new Walk(rotor, (byte) Math.round(direction.x * 127), (byte) Math.round(direction.y * 127),
+                    (byte) Math.round(direction.z * 127));
+        }
+
+        Vec3 direction(Direction face) {
+            Vec3 input = DeckWalk.tangent(new Vec3(x / 127.0, y / 127.0, z / 127.0), RotorContact.face(face));
+            return input.lengthSqr() > 1 ? input.normalize() : input;
+        }
+
+        @Override public Type<Walk> type() { return TYPE; }
+
+        private void write(FriendlyByteBuf buffer) {
+            buffer.writeUUID(rotor);
+            buffer.writeByte(x);
+            buffer.writeByte(y);
+            buffer.writeByte(z);
+        }
     }
 }

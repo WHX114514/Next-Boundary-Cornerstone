@@ -1,5 +1,6 @@
 package cn.rbq108.nextboundarycornerstone.motion.gravity;
 
+import cn.rbq108.nextboundarycornerstone.api.MovingGravityReading;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -14,6 +15,10 @@ final class RotorContact {
     private static final double LANDING_LOAD = .008;
     private static final double HOLDING_LOAD = .004;
     private static final double STATIC_FRICTION = 1;
+    private static final double GRAVITY = .08;
+    private static final double WARNING_LOAD = 2.4 * GRAVITY;
+    private static final double MAX_LOAD = 3 * GRAVITY;
+    private static final double REATTACH_LOAD = 2.7 * GRAVITY;
 
     private RotorContact() {}
 
@@ -23,7 +28,22 @@ final class RotorContact {
         Vec3 normal = face(face);
         double load = -down.dot(normal);
         return load >= (standing ? HOLDING_LOAD : LANDING_LOAD)
-                && down.add(normal.scale(load)).lengthSqr() <= load * load * STATIC_FRICTION * STATIC_FRICTION;
+                && (standing ? load < MAX_LOAD : load < REATTACH_LOAD)
+                && hasTraction(down, normal, load);
+    }
+
+    static MovingGravityReading reading(Vec3 down, Direction face) {
+        Vec3 normal = face(face);
+        double load = Math.max(0, -down.dot(normal));
+        var status = MovingGravityReading.Status.STABLE;
+        if (load >= MAX_LOAD) status = MovingGravityReading.Status.OVERLOAD;
+        else if (load < LANDING_LOAD || !hasTraction(down, normal, load)) status = MovingGravityReading.Status.NO_SUPPORT;
+        else if (load >= WARNING_LOAD) status = MovingGravityReading.Status.NEAR_LIMIT;
+        return new MovingGravityReading(down.length() / GRAVITY, load / GRAVITY, status);
+    }
+
+    private static boolean hasTraction(Vec3 down, Vec3 normal, double load) {
+        return down.add(normal.scale(load)).lengthSqr() <= load * load * STATIC_FRICTION * STATIC_FRICTION;
     }
 
     static Vec3 face(Direction face) { return Vec3.atLowerCornerOf(face.getNormal()); }

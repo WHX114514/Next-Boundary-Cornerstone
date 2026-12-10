@@ -21,6 +21,10 @@ public final class ClientMovingGravity {
         return player instanceof LocalPlayer client && RotorNetwork.connected(client.connection);
     }
 
+    static boolean canWalk(Player player) {
+        return player instanceof LocalPlayer client && RotorNetwork.canWalk(client.connection);
+    }
+
     public static Vec3 tick(LocalPlayer player) {
         if (!MovingGravity.hasProvider(player.level()) || !RotorNetwork.connected(player.connection)) {
             if (owner != null) reset();
@@ -31,13 +35,22 @@ public final class ClientMovingGravity {
             cameraUp = null;
             previousUp = null;
         }
-        MovingGravity.clientTick(player, KeyPollingHandler.isPressed(Keybinds.B_UP) && !GlobalVariables.blockMovementUntilRelease);
+        boolean enabled = !GlobalVariables.blockMovementUntilRelease;
+        int forward = enabled ? axis(Keybinds.B_FORWARD, Keybinds.B_BACK) : 0;
+        int strafe = enabled ? axis(Keybinds.B_RIGHT, Keybinds.B_LEFT) : 0;
+        MovingGravity.clientTick(player, enabled && KeyPollingHandler.isPressed(Keybinds.B_UP), forward, strafe);
         Vec3 up = MovingGravity.clientUp(player);
         if (up == null) {
             cameraUp = null;
             previousUp = null;
+        } else {
+            player.walkAnimation.update(Math.min(1, MovingGravity.walkingSpeed(player) * 4), .4f);
         }
         return up;
+    }
+
+    private static int axis(net.minecraft.client.KeyMapping positive, net.minecraft.client.KeyMapping negative) {
+        return (KeyPollingHandler.isPressed(positive) ? 1 : 0) - (KeyPollingHandler.isPressed(negative) ? 1 : 0);
     }
 
     /** Transport the view with the deck and retain the player's look input relative to it. */

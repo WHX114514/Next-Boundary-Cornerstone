@@ -20,6 +20,8 @@ public final class ArtificialGravityTests {
         acceleratingAndBraking();
         translationAndSampling();
         movingSurfaceContacts();
+        walkAcrossDeck();
+        overload();
         System.out.println("Artificial gravity kinematics and contact checks passed");
     }
 
@@ -105,6 +107,51 @@ public final class ArtificialGravityTests {
         var seamHit = RotorContact.collide(List.of(acrossSeam), List.of(a, b), Vec3.ZERO);
         require(seamHit != null && seamHit.face() == Direction.WEST,
                 "an overlap at an internal block seam uses the exterior deck normal");
+    }
+
+    private static void walkAcrossDeck() {
+        var up = new Vec3(0, 1, 0);
+        var look = new Vec3(0, .8, .6);
+        var right = new Vec3(-1, 0, 0);
+        close(DeckWalk.intent(look, right, up, 1, 0), new Vec3(0, 0, 1));
+        require(Math.abs(DeckWalk.intent(look, right, up, 1, 1).length() - 1) < EPSILON,
+                "diagonal input keeps the same walking speed");
+        close(DeckWalk.intent(up, right, up, 1, 0), new Vec3(0, 0, 1));
+
+        var floor = new AABB(0, 0, 0, 1, 1, 2);
+        var adjacent = floor.move(1, 0, 0);
+        var step = new AABB(1, 0, 0, 2, 1.5, 2);
+        var wall = new AABB(1, 0, 0, 2, 4, 2);
+        var body = DeckWalk.box(new Vec3(.69, 1.901, .5), up, .6, 1.8);
+        var move = new Vec3(DeckWalk.SPEED, 0, 0);
+        var seam = DeckWalk.walk(body, List.of(floor, adjacent), move, up, .5);
+        require(seam.supported(), "walking crosses a seam");
+        close(seam.movement(), move);
+        var climb = DeckWalk.walk(body, List.of(floor, step), move, up, .5);
+        require(climb.supported(), "walking climbs a half slab");
+        close(climb.movement(), move.add(0, .5, 0));
+        var fromStep = body.move(.75, .5, 0);
+        var descent = DeckWalk.walk(fromStep, List.of(floor, step), new Vec3(-.76, 0, 0), up, .5);
+        require(descent.supported(), "walking descends onto the lower deck");
+        close(descent.movement(), new Vec3(-.76, -.5, 0));
+        var slide = DeckWalk.walk(body, List.of(floor, wall), move.add(0, 0, .15), up, .5);
+        require(slide.supported() && slide.movement().x < .011 && slide.movement().z > .149, "wall clipping preserves slide");
+        var edge = DeckWalk.walk(body, List.of(floor), new Vec3(.7, 0, 0), up, .5);
+        require(!edge.supported() && edge.movement().x > .69, "walk beyond the footprint releases support");
+    }
+
+    private static void overload() {
+        var history = new FrameKinematics.History();
+        for (int i = 0; i < 3; i++) history.sample(i, pose(Vec3.ZERO, i * .2));
+        var inner = history.down(FOUR);
+        var outer = history.down(EIGHT);
+        require(RotorContact.supports(inner, Direction.WEST, true), "the inner deck stays below its load limit");
+        require(!RotorContact.supports(outer, Direction.WEST, true), "the outer deck overloads at the same rotation rate");
+        require(RotorContact.reading(outer, Direction.WEST).status()
+                == cn.rbq108.nextboundarycornerstone.api.MovingGravityReading.Status.OVERLOAD, "instrument agrees with overload");
+        var nearLimit = new Vec3(.22, 0, 0);
+        require(RotorContact.supports(nearLimit, Direction.WEST, true)
+                && !RotorContact.supports(nearLimit, Direction.WEST, false), "overload has a lower reacquisition limit");
     }
 
     private static FrameKinematics.Pose pose(Vec3 origin, double angle) {

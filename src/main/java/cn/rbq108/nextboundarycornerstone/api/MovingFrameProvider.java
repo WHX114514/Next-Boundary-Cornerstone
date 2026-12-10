@@ -1,6 +1,7 @@
 package cn.rbq108.nextboundarycornerstone.api;
 
 import cn.rbq108.nextboundarycornerstone.motion.gravity.MovingGravity;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -20,6 +21,16 @@ public interface MovingFrameProvider {
     /** Check before suppressing an adapter's collision for one of its frames. */
     static boolean usesCornerstoneCollision(Player player) {
         return MovingGravity.ownsClientCollision(player);
+    }
+
+    /** Read a frame returned by this dimension's provider on the game thread. Null while sampling warms up. */
+    static MovingGravityReading readGravity(Entity frame, Vec3 localPoint, Direction deckFace) {
+        return MovingGravity.readGravity(frame, localPoint, deckFace);
+    }
+
+    /** Apply a propulsion limit without discarding momentum inherited on leaving a moving deck. */
+    static double limitPropulsion(Player player, double propulsionLimit) {
+        return MovingGravity.limitPropulsion(player, propulsionLimit);
     }
 
     default boolean allowsSupport(Player player) { return true; }

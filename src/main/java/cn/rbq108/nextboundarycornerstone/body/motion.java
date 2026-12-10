@@ -118,7 +118,9 @@ public class motion {
 
             // --- 🩺 1. 压制空中踏步（只关掉动画速度，不锁骨架喵） ---
             // 这样原版就不会去算摆腿的角度了，你就不会在空中乱蹬了喵呜！
-            player.walkAnimation.setSpeed(0.0f);
+            if (cn.rbq108.nextboundarycornerstone.motion.gravity.MovingGravity.walkingSpeed(player) == 0) {
+                player.walkAnimation.setSpeed(0.0f);
+            }
 
             // --- 🩺 2. 强制介入左手角度喵！ ---
             // 弧度制：-25度大约是 -0.436。
