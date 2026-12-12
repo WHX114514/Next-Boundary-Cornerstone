@@ -1,4 +1,47 @@
-# 高爆特效 API
+# 爆炸特效 API
+
+## 普通榴弹／破片预设
+
+`ExplosionEffects.fragmentation(vacuum, zeroGravity)` 是与大火球高爆效果独立的普通榴弹预设。
+中心闪光尺寸参数为 1.05，持续 4 tick，并配至多 3 个短促的橙色火团；近景以 32 个非发光金属破片为主，
+搭配 6 个极短的细小火星，简化版保留 12 个破片和 2 个火星。不播放大火球、热晕、星芒、长拖尾或大范围冲击环。
+破片初速为 30–46，寿命为 4–7 tick；相较初版提高约 4–5 倍初速并缩短寿命，避免漂浮、缓慢散开的观感。
+靠近碰撞面时选择 `fragmentation_surface`：闪光沿真实碰撞面定向，镜头斜视或翻滚不会使贴片旋转进墙里。
+小火团在表面外侧留出贴片半径所需的空间，沿法线向外喷出，碰到其他方块即消失；破片仍从原爆点飞散。
+Photon 绘制顶点使用 `±size`，而粒子碰撞盒使用 `size/2`；外侧间距按实际绘制半对角线计算，不能按碰撞盒估算。
+接触检测只查询已加载碰撞形状，八个贴墙组合与八个空爆组合使用相同画质和环境规则。
+有大气时另有至多 3 个很小的灰烟团，真空中不播放烟雾；失重时运动层不施加重力。
+它与高爆效果共用距离、画质和同屏播放预算，无 Photon 或超出预算时仅回退为少量原版细小火星。
+
+```java
+var visual = ExplosionEffects.fragmentation(vacuum, zeroGravity);
+// 和高爆一样，传给原版爆炸的两个视觉参数；伤害、声音和方块交互仍由调用方选择。
+```
+
+无参 `fragmentation()` 默认有大气、有重力；实际武器需传入爆点环境。
+战斗模组为后续 HES／榴弹提供 `GrenadeExplosionVisuals.at(serverLevel, impactPosition)`，读取局部氧气和重力区域。
+目前尚未实现 HES 的弹体和发射逻辑，此接口不自动将已有导弹改成榴弹。
+
+预览（只播放视觉）：
+
+```text
+/particle next_boundary_cornerstone:fragmentation ~ ~1 ~ 0 0 0 0 1 force
+/particle next_boundary_cornerstone:fragmentation{vacuum:true,zero_gravity:true} ~ ~1 ~ 0 0 0 0 1 force
+```
+
+生成器基于现有高爆导出资源中的合法发射器结构，独立生成破片资源，不重写高爆预设。
+在 `tools/photon/gen` 下运行（JDK 21 或更新版本）：
+
+```powershell
+javac -encoding UTF-8 -d . Nbt.java Gen.java Verify.java FragmentationGen.java FragmentationVerify.java
+java -cp . FragmentationGen ..\..\..
+java -cp . FragmentationVerify ..\..\..
+```
+
+输出 `fragmentation[_surface][_vacuum][_lite][_zero_g]` 十六个主体、四个烟雾资源、同名 Photon 工程及金属破片贴图。
+验证包含工程／导出一致、贴图引用、闪光与火团大小／寿命、破片速度／寿命与占比、无长拖尾和真空／失重参数。
+
+## 高爆预设
 
 基石 0.0.6-test 提供 `cn.rbq108.nextboundarycornerstone.api.ExplosionEffects.highExplosive()`。
 请在粒子注册完成后的游戏逻辑里调用。返回值可用于原版爆炸包和粒子包，特效会根据每位客户端的距离、粒子设置和同屏负载降级。

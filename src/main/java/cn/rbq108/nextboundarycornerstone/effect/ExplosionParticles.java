@@ -29,6 +29,19 @@ public final class ExplosionParticles {
                 }
             });
 
+    public static final DeferredHolder<ParticleType<?>, ParticleType<FragmentationVisualOptions>> FRAGMENTATION =
+            TYPES.register("fragmentation", () -> new ParticleType<FragmentationVisualOptions>(true) {
+                @Override
+                public com.mojang.serialization.MapCodec<FragmentationVisualOptions> codec() {
+                    return FragmentationVisualOptions.CODEC;
+                }
+
+                @Override
+                public net.minecraft.network.codec.StreamCodec<? super net.minecraft.network.RegistryFriendlyByteBuf, FragmentationVisualOptions> streamCodec() {
+                    return FragmentationVisualOptions.STREAM_CODEC;
+                }
+            });
+
     private ExplosionParticles() {}
 
     public static void register(IEventBus bus) {

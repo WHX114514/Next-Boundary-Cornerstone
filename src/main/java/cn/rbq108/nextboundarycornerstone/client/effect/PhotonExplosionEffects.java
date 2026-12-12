@@ -53,20 +53,24 @@ final class PhotonExplosionEffects {
         return CACHE.get(resource);
     }
 
-    static Playback play(ClientLevel level, Vec3 position, boolean near, ExplosionVisualOptions options) {
+    static Playback play(ClientLevel level, Vec3 position, boolean near, ExplosionVisualOptions options, boolean fragmentation) {
         String suffix = options.zeroGravity() ? "_zero_g" : "";
-        String body = "high_explosive" + (options.vacuum() ? "_vacuum" : "") + (near ? "" : "_lite") + suffix;
+        BlockHitResult contact = fragmentation ? ExplosionSurface.findContact(level, position) : null;
+        String preset = fragmentation ? (contact == null ? "fragmentation" : "fragmentation_surface") : "high_explosive";
+        String body = preset + (options.vacuum() ? "_vacuum" : "") + (near ? "" : "_lite") + suffix;
         FX fx = resolve(id(body));
         if (fx == null || fx.getFxData().objects().isEmpty()) return null;
         List<FXRuntime> runtimes = new ArrayList<>();
-        emit(runtimes, fx, level, position, null);
+        Quaternionf orientation = contact == null ? null : new Quaternionf().rotationTo(new Vector3f(0, 1, 0),
+                Vec3.atLowerCornerOf(contact.getDirection().getNormal()).toVector3f());
+        emit(runtimes, fx, level, position, orientation);
         // Add-on debris shares this explosion's foreground slot and is optional.
         options.debris().ifPresent(base -> {
             ResourceLocation resource = ResourceLocation.fromNamespaceAndPath(base.getNamespace(),
                     base.getPath() + (options.vacuum() ? "_vacuum" : "") + (near ? "" : "_lite") + suffix);
             emit(runtimes, resolve(resource), level, position, null);
         });
-        BlockHitResult surface = ExplosionSurface.find(level, position, options.vacuum());
+        BlockHitResult surface = fragmentation ? null : ExplosionSurface.find(level, position, options.vacuum());
         if (surface != null) {
             Vec3 normal = Vec3.atLowerCornerOf(surface.getDirection().getNormal());
             String effect = (options.vacuum() ? "high_explosive_surface_ejecta" : "high_explosive_ground_dust")
@@ -77,9 +81,10 @@ final class PhotonExplosionEffects {
         return playback(runtimes);
     }
 
-    static Playback playSmoke(ClientLevel level, Vec3 position, boolean near, ExplosionVisualOptions options) {
+    static Playback playSmoke(ClientLevel level, Vec3 position, boolean near, ExplosionVisualOptions options, boolean fragmentation) {
         if (options.vacuum()) return null;
-        FX fx = resolve(id("high_explosive_smoke" + (near ? "" : "_lite")
+        String preset = fragmentation ? "fragmentation" : "high_explosive";
+        FX fx = resolve(id(preset + "_smoke" + (near ? "" : "_lite")
                 + (options.zeroGravity() ? "_zero_g" : "")));
         if (fx == null) return null;
         List<FXRuntime> runtimes = new ArrayList<>();

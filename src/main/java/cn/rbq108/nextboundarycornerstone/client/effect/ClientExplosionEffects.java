@@ -45,6 +45,11 @@ public final class ClientExplosionEffects {
             play(level, new Vec3(x, y, z), options);
             return null;
         });
+        event.registerSpecial(ExplosionParticles.FRAGMENTATION.get(), (options, level, x, y, z, dx, dy, dz) -> {
+            play(level, new Vec3(x, y, z),
+                    new ExplosionVisualOptions(options.vacuum(), options.zeroGravity(), Optional.empty()), true);
+            return null;
+        });
     }
 
     @SubscribeEvent
@@ -74,6 +79,10 @@ public final class ClientExplosionEffects {
     }
 
     private static void play(ClientLevel level, Vec3 position, ExplosionVisualOptions options) {
+        play(level, position, options, false);
+    }
+
+    private static void play(ClientLevel level, Vec3 position, ExplosionVisualOptions options, boolean fragmentation) {
         changeLevel(level);
         BUDGET.tick();
         Minecraft client = Minecraft.getInstance();
@@ -85,17 +94,27 @@ public final class ClientExplosionEffects {
         if (HAS_PHOTON && distance <= 48 * 48 && particles != ParticleStatus.MINIMAL && BUDGET.canPlay()) {
             boolean near = distance <= 24 * 24 && particles == ParticleStatus.ALL
                     && BUDGET.nearAllowed(level.getGameTime(), position.x, position.y, position.z);
-            var playback = PhotonExplosionEffects.play(level, position, near, options);
+            var playback = PhotonExplosionEffects.play(level, position, near, options, fragmentation);
             if (playback != null) {
                 BUDGET.add(near, level.getGameTime(), position.x, position.y, position.z, playback);
-                var smoke = PhotonExplosionEffects.playSmoke(level, position, near, options);
+                var smoke = PhotonExplosionEffects.playSmoke(level, position, near, options, fragmentation);
                 if (smoke != null) BUDGET.addSmoke(smoke);
                 return;
             }
         }
         if (fallbackCount < MAX_FALLBACK_PER_TICK) {
             fallbackCount++;
-            level.addParticle(ParticleTypes.EXPLOSION, true, position.x, position.y, position.z, 0, 0, 0);
+            if (fragmentation) {
+                // Keep the no-Photon / overloaded fallback small too; never substitute the large blast sprite.
+                for (int i = 0; i < 10; i++) {
+                    Vec3 velocity = new Vec3(level.random.nextGaussian(), level.random.nextGaussian(),
+                            level.random.nextGaussian()).normalize().scale(0.15 + level.random.nextDouble() * 0.2);
+                    level.addParticle(ParticleTypes.CRIT, true, position.x, position.y, position.z,
+                            velocity.x, velocity.y, velocity.z);
+                }
+            } else {
+                level.addParticle(ParticleTypes.EXPLOSION, true, position.x, position.y, position.z, 0, 0, 0);
+            }
         }
     }
 

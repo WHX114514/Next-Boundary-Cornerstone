@@ -2,6 +2,7 @@ package cn.rbq108.nextboundarycornerstone.api;
 
 import cn.rbq108.nextboundarycornerstone.effect.ExplosionParticles;
 import cn.rbq108.nextboundarycornerstone.effect.ExplosionVisualOptions;
+import cn.rbq108.nextboundarycornerstone.effect.FragmentationVisualOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.resources.ResourceLocation;
 
@@ -27,5 +28,15 @@ public final class ExplosionEffects {
     public static ExplosionVisualOptions highExplosive(boolean vacuum, boolean zeroGravity,
                                                        Optional<ResourceLocation> debris) {
         return new ExplosionVisualOptions(vacuum, zeroGravity, debris);
+    }
+
+    /** Small flash and predominantly metal fragments, for ordinary grenades in air with gravity. */
+    public static FragmentationVisualOptions fragmentation() {
+        return fragmentation(false, false);
+    }
+
+    /** Environment at the impact; shares the high-explosive playback budget, without its fireball. */
+    public static FragmentationVisualOptions fragmentation(boolean vacuum, boolean zeroGravity) {
+        return new FragmentationVisualOptions(vacuum, zeroGravity);
     }
 }
