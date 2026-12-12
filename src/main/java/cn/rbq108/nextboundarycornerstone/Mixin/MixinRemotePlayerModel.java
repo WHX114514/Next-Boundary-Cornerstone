@@ -1,10 +1,14 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
 import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
+import cn.rbq108.nextboundarycornerstone.body.SegmentedHitboxes;
 import cn.rbq108.nextboundarycornerstone.rendering.OtherPlayer;
 import cn.rbq108.nextboundarycornerstone.ServeMiao.communication.NetworkHandler;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import org.joml.Quaternionf;
@@ -18,6 +22,17 @@ import java.util.UUID;
 
 @Mixin(HumanoidModel.class)
 public abstract class MixinRemotePlayerModel<T extends LivingEntity> {
+
+    @WrapOperation(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/model/HumanoidModel;setupAttackAnimation(Lnet/minecraft/world/entity/LivingEntity;F)V"))
+    private void nextboundary$keepTorsoStillDuringSwing(HumanoidModel<?> model, LivingEntity entity, float age,
+                                                        Operation<Void> original) {
+        boolean keepTorsoYaw = model instanceof PlayerModel<?> && SegmentedHitboxes.enabled(entity);
+        float torsoYaw = model.body.yRot;
+        original.call(model, entity, age);
+        // Vanilla uses its swing yaw to animate the arms before we restore the torso.
+        if (keepTorsoYaw) model.body.yRot = torsoYaw;
+    }
 
     @Inject(method = "setupAnim", at = @At("TAIL"))
     private void onSetupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch, CallbackInfo ci) {
