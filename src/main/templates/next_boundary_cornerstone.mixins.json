@@ -6,6 +6,7 @@
   "plugin": "cn.rbq108.nextboundarycornerstone.MixinPlugin",
   "mixins": [
     "SegmentedPhysicsMixin",
+    "SegmentedPlayerPoseMixin",
     "SegmentedEyeMixin",
     "CompoundShapeMixin",
     "CompoundBlockQueryMixin",

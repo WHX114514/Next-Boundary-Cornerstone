@@ -13,6 +13,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -21,6 +23,7 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
@@ -94,6 +97,13 @@ public final class SurfaceClientQa {
             if (serverFailure != null) throw new AssertionError("server fixture setup", serverFailure);
             ticks++;
             require(ticks < 240 || phase == 0 || phase == 1, "phase timeout phase=" + phase);
+            if ((phase == 3 || phase == 4) && FACES[faceIndex] == Direction.DOWN && activeNormal() == Direction.DOWN) {
+                require(!mc.player.isCrouching() && mc.player.hasPose(Pose.STANDING), "ceiling contact must not trigger vanilla crouching at tick " + ticks);
+            }
+            if (phase == 4 && ticks == 1 && FACES[faceIndex] == Direction.DOWN) {
+                require(activeNormal() == Direction.DOWN, "a small ceiling clearance keeps adhesion active");
+                CHECKS.add("ceiling-adhesion-without-vanilla-crouch");
+            }
             if (phase == 2) {
                 // Approach the actual animated feet/limbs after the teleport. Unlike a cube,
                 // a walking skeleton's surface can retreat while its animation settles.
@@ -144,6 +154,15 @@ public final class SurfaceClientQa {
                         FACES[faceIndex], activeNormal(), rememberedNormal(), mc.player.getBoundingBox(), hitboxPose.body(),
                         GlobalVariables.currentQuat, GlobalVariables.B_Vx1, GlobalVariables.B_Vy1, GlobalVariables.B_Vz1);
                 require(activeNormal() == FACES[faceIndex], "actual client capture " + FACES[faceIndex]);
+                if (FACES[faceIndex] == Direction.DOWN) {
+                    // A small clearance is within adhesion range but fits only the vanilla crouch box.
+                    var player = mc.player;
+                    player.move(MoverType.SELF, new Vec3(0, -.10, 0));
+                    var standing = player.getDimensions(Pose.STANDING).makeBoundingBox(player.position());
+                    var crouching = player.getDimensions(Pose.CROUCHING).makeBoundingBox(player.position());
+                    require(!player.level().noCollision(player, standing) && player.level().noCollision(player, crouching),
+                            "ceiling fixture must reject only the vanilla standing box");
+                }
                 // Give a real world-space tangent drift, then let normal client ticks stop it.
                 Vector3f tangent = FACES[faceIndex].getAxis() == Direction.Axis.X ? new Vector3f(0, 0, .3f) : new Vector3f(.3f, 0, 0);
                 GlobalVariables.B_Vx1 = tangent.x;

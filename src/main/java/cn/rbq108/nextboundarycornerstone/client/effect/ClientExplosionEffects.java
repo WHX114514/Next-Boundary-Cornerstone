@@ -18,6 +18,7 @@ import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 import java.util.Optional;
 
@@ -57,18 +58,23 @@ public final class ClientExplosionEffects {
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
             clear();
             if (HAS_PHOTON) {
-                PhotonExplosionEffects.invalidateResources();
+                PhotonExplosionEffects.reload(resources);
             }
         });
+    }
+
+    @SubscribeEvent
+    public static void warmup(RenderFrameEvent.Pre event) {
+        var client = Minecraft.getInstance();
+        if (HAS_PHOTON && client.level != null && client.getOverlay() == null) {
+            PhotonExplosionEffects.warmupRenderer(client);
+        }
     }
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
         changeLevel(client.level);
-        if (HAS_PHOTON && client.player != null) {
-            PhotonExplosionEffects.prepare();
-        }
         BUDGET.tick();
         fallbackCount = 0;
     }
