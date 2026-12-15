@@ -49,7 +49,9 @@ public class OtherPlayer {
 
                 Quaternionf currentBody = SMOOTH_BODY_QUATS.computeIfAbsent(id, k -> new Quaternionf(targetQuat));
                 SMOOTH_BODY_QUATS_O.put(id, new Quaternionf(currentBody));
-                var hitboxPose = player.getData(main.PLAYER_ROTATION).getHitboxPose();
+                var attachment = player.getData(main.PLAYER_ROTATION);
+                attachment.advanceRenderHitboxPose();
+                var hitboxPose = attachment.getHitboxPose();
                 if (hitboxPose != null) currentBody.set(hitboxPose.body());
                 else currentBody.slerp(targetQuat, 0.15f);
             }
