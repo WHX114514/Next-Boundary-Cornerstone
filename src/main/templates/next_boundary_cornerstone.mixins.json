@@ -19,6 +19,7 @@
     "SegmentedInteractionMixin",
     "SegmentedServerInteractionMixin",
     "TACZSegmentedHitboxMixin",
+    "TACZHitboxHistoryMixin",
     "TACZBulletOriginMixin",
     "FlightViewMixin",
     "FlightFloatingMixin"
