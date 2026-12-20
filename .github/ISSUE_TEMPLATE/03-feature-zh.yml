@@ -1,0 +1,30 @@
+name: "功能建议（简体中文）"
+description: "建议基石模组新增功能、改进现有功能或适配其他模组。"
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "提交前请[搜索已有 Issue](https://github.com/WHX114514/Next-Boundary-Cornerstone/issues?q=is%3Aissue)，看看是否已有相同的建议。"
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: "使用场景"
+      description: "你想实现什么？在什么情况下会用到这个功能？"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "功能建议"
+      description: "请描述你希望新增或改进的功能，以及它在游戏里应该怎样表现。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: "补充信息"
+      description: "可附上参考链接、截图或现有的替代方案。如果涉及模组兼容，请注明模组名称和目标版本。"

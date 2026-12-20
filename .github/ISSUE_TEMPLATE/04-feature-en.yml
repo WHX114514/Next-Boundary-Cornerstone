@@ -1,0 +1,30 @@
+name: "Feature Request (English)"
+description: "Suggest a new feature, improvement, or mod integration for Cornerstone."
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: "Before submitting, please [search existing issues](https://github.com/WHX114514/Next-Boundary-Cornerstone/issues?q=is%3Aissue) for a matching request."
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: "Use case"
+      description: "What are you trying to do, and when would you use this feature?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed feature"
+      description: "Describe what you would like added or improved and how it should behave in-game."
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: "Additional context"
+      description: "Share any reference links, screenshots, or existing workarounds. For mod compatibility, include the mod name and target version."

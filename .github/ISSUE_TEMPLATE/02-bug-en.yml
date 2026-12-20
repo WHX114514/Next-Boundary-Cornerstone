@@ -1,0 +1,71 @@
+name: "Bug Report (English)"
+description: "Report a crash, unexpected behavior, or compatibility issue in Cornerstone."
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "Before submitting, please [search existing issues](https://github.com/WHX114514/Next-Boundary-Cornerstone/issues?q=is%3Aissue) for a matching report."
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: "Actual behavior"
+      description: "What happened? Include any error messages you saw."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Steps to reproduce"
+      description: "List the steps in order. If the issue is intermittent, describe what you were doing and how often it happens."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: "Expected behavior"
+      description: "What did you expect to happen?"
+    validations:
+      required: true
+
+  - type: input
+    id: cornerstone-version
+    attributes:
+      label: "Cornerstone version"
+      description: "Enter the full version number or the mod JAR filename."
+    validations:
+      required: true
+
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: "Minecraft version"
+      placeholder: "For example, 1.21.1"
+    validations:
+      required: true
+
+  - type: input
+    id: mod-loader
+    attributes:
+      label: "Mod loader and version"
+      placeholder: "For example, NeoForge 21.1.238"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Additional environment details"
+      description: "Include any relevant details such as single-player or multiplayer, client or server, operating system, and versions of related add-ons or other mods."
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs and crash reports"
+      description: |
+        After reproducing the issue, drag `logs/latest.log` from the affected game instance or server directory into the box below. If the game crashed, also attach the matching report from `crash-reports/`.
+
+        If the upload fails, package the files in a `.zip` and attach it, or paste a publicly accessible log link. Remove sensitive information such as tokens and IP addresses before sharing logs.

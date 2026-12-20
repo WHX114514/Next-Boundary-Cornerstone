@@ -1,0 +1,71 @@
+name: "Bug 反馈（简体中文）"
+description: "报告基石模组的崩溃、异常行为或兼容性问题。"
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "提交前请[搜索已有 Issue](https://github.com/WHX114514/Next-Boundary-Cornerstone/issues?q=is%3Aissue)，看看是否已有相同的反馈。"
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: "实际表现"
+      description: "发生了什么？如果有报错，请写出报错信息。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "复现步骤"
+      description: "按顺序写出触发问题的操作。如果无法稳定复现，请说明当时的情况和发生频率。"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: "预期表现"
+      description: "你原本预期会发生什么？"
+    validations:
+      required: true
+
+  - type: input
+    id: cornerstone-version
+    attributes:
+      label: "基石模组版本"
+      description: "请填写完整版本号，也可以填写模组 JAR 文件名。"
+    validations:
+      required: true
+
+  - type: input
+    id: minecraft-version
+    attributes:
+      label: "Minecraft 版本"
+      placeholder: "例如 1.21.1"
+    validations:
+      required: true
+
+  - type: input
+    id: mod-loader
+    attributes:
+      label: "模组加载器及版本"
+      placeholder: "例如 NeoForge 21.1.238"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "其他环境信息"
+      description: "可填写单人或多人、客户端或服务端、操作系统，以及相关附属模组或其他模组的版本。"
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "日志和崩溃报告"
+      description: |
+        复现后，把该游戏实例（或服务端目录）的 `logs/latest.log` 拖到下方输入框。游戏崩溃时，也请附上 `crash-reports/` 中对应的报告。
+
+        如果直接上传失败，可把文件打包为 `.zip` 后上传，或粘贴可公开访问的日志链接。上传前请移除日志中的令牌、IP 地址等隐私信息。
