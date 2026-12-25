@@ -81,7 +81,7 @@ public class Keybinds {
     public static final KeyMapping B_FIXED_CAMERA_LEFT = new KeyMapping(
             "key.test.fixed_camera_left",
             KeyConflictContext.IN_GAME,
-            InputConstants.Type.MOUSE,
+            InputConstants.Type.KEYSYM,
             InputConstants.UNKNOWN.getValue(),
             KEY_CATEGORY
     );
@@ -90,7 +90,7 @@ public class Keybinds {
     public static final KeyMapping B_FIXED_CAMERA_ROLL = new KeyMapping(
             "key.test.fixed_camera_roll",
             KeyConflictContext.IN_GAME,
-            InputConstants.Type.MOUSE,
+            InputConstants.Type.KEYSYM,
             InputConstants.UNKNOWN.getValue(),
             KEY_CATEGORY
     );
