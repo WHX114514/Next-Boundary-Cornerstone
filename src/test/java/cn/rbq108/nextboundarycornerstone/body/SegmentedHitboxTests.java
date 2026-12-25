@@ -1,5 +1,6 @@
 package cn.rbq108.nextboundarycornerstone.body;
 
+import cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -60,9 +61,63 @@ public final class SegmentedHitboxTests {
             throw new AssertionError("zero quaternion accepted");
         } catch (IllegalArgumentException expectedFailure) { checks++; }
         animationSafety();
+        remotePoseInterpolation();
         handContext();
         modelRotations();
         System.out.println("SEGMENTED_HITBOX_TEST_PASS assertions=" + checks);
+    }
+
+    private static void remotePoseInterpolation() {
+        var attachment = new PlayerRotationAttachment();
+        var start = rotationSample(0);
+        var first = rotationSample(10);
+        var latest = rotationSample(30);
+        attachment.setLowGravity(true);
+        attachment.setRemoteHitboxPose(start);
+        check(attachment.renderHitboxPose(.5f) == start, "first remote pose is shown immediately");
+
+        attachment.setRemoteHitboxPose(first);
+        check(attachment.getHitboxPose() == first, "the physical pose updates on packet arrival");
+        check(attachment.renderHitboxPose(.5f) == start, "a packet leaves the active render interval intact");
+        attachment.advanceRenderHitboxPose();
+        checkRotation(attachment.renderHitboxPose(.9f), 9, "late in the tick");
+        attachment.advanceRenderHitboxPose();
+        checkRotation(attachment.renderHitboxPose(.1f), 10, "partial tick wraps before the next packet");
+
+        attachment.setRemoteHitboxPose(rotationSample(20));
+        attachment.setRemoteHitboxPose(latest);
+        checkRotation(attachment.renderHitboxPose(.5f), 10, "a burst leaves the active render interval intact");
+        attachment.advanceRenderHitboxPose();
+        checkRotation(attachment.renderHitboxPose(.5f), 20, "smooth transition to the newest pose in the burst");
+        attachment.setRemoteHitboxPose(rotationSample(30));
+        checkRotation(attachment.renderHitboxPose(.6f), 22, "a duplicate pose leaves the active transition intact");
+
+        attachment.setLowGravity(false);
+        check(attachment.getHitboxPose() == null && attachment.renderHitboxPose(.5f) == null,
+                "leaving low gravity clears the pose and render history");
+        attachment.setLowGravity(true);
+        attachment.setRemoteHitboxPose(latest);
+        check(attachment.renderHitboxPose(.5f) == latest, "a new low-gravity session starts from its first pose");
+
+        var local = new PlayerRotationAttachment();
+        local.setHitboxPose(start);
+        local.setHitboxPose(first);
+        checkRotation(local.renderHitboxPose(.5f), 5, "local poses still interpolate between consecutive updates");
+    }
+
+    private static SegmentedHitboxPose rotationSample(float degrees) {
+        float angle = (float) Math.toRadians(degrees);
+        var start = SegmentedHitboxPose.standing(new Quaternionf().rotateZ(angle));
+        var joints = new ArrayList<>(start.joints());
+        joints.set(0, new SegmentedHitboxPose.Joint(0, 0, 0, new Quaternionf().rotateY(angle)));
+        return new SegmentedHitboxPose(start.body(), start.swim(), start.slim(), joints);
+    }
+
+    private static void checkRotation(SegmentedHitboxPose pose, float degrees, String message) {
+        float roll = pose.body().getEulerAnglesZYX(new Vector3f()).z;
+        float yaw = pose.joints().get(0).rotation().getEulerAnglesZYX(new Vector3f()).y;
+        close(roll, Math.toRadians(degrees), message + " (body roll)");
+        close(yaw, Math.toRadians(degrees), message + " (head yaw)");
     }
 
     private static void modelRotations() {

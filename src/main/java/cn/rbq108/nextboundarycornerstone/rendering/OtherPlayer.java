@@ -2,6 +2,7 @@ package cn.rbq108.nextboundarycornerstone.rendering;
 
 import cn.rbq108.nextboundarycornerstone.main;
 import cn.rbq108.nextboundarycornerstone.ServeMiao.communication.NetworkHandler;
+import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.api.distmarker.Dist;
@@ -50,7 +51,9 @@ public class OtherPlayer {
 
                 Quaternionf currentBody = SMOOTH_BODY_QUATS.computeIfAbsent(id, k -> new Quaternionf(targetQuat));
                 SMOOTH_BODY_QUATS_O.put(id, new Quaternionf(currentBody));
-                var hitboxPose = cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.get(player).getHitboxPose();
+                var attachment = cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.get(player);
+                attachment.advanceRenderHitboxPose();
+                var hitboxPose = attachment.getHitboxPose();
                 if (hitboxPose != null) currentBody.set(hitboxPose.body());
                 else currentBody.slerp(targetQuat, 0.15f);
             }
@@ -60,7 +63,8 @@ public class OtherPlayer {
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
-        if (player == Minecraft.getInstance().player || !cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.isAvailable(player)) return;
+        if (player == Minecraft.getInstance().player || InventoryRenderContext.activeFor(player)
+                || !cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.isAvailable(player)) return;
 
         UUID id = player.getUUID();
         if (NetworkHandler.REMOTE_GRAVITY_STATES.getOrDefault(id, false)) {

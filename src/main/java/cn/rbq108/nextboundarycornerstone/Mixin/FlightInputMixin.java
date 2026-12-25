@@ -1,9 +1,13 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
+import cn.rbq108.nextboundarycornerstone.body.collision.SegmentedPhysics;
 import cn.rbq108.nextboundarycornerstone.camera.HandSway;
 import cn.rbq108.nextboundarycornerstone.motion.FlightVelocity;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Pose;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -34,6 +38,13 @@ public abstract class FlightInputMixin {
             "Lnet/minecraft/client/player/LocalPlayer;isShiftKeyDown()Z"))
     private boolean cornerstone$noVanillaCrouch(boolean value) {
         return value && !FlightVelocity.controls((LocalPlayer)(Object)this);
+    }
+
+    @WrapOperation(method = "aiStep", at = @At(value = "INVOKE", ordinal = 0, target =
+            "Lnet/minecraft/client/player/LocalPlayer;canEnterPose(Lnet/minecraft/world/entity/Pose;)Z"))
+    private boolean cornerstone$vanillaCrouchFit(LocalPlayer player, Pose pose, Operation<Boolean> original) {
+        // This first fit check enables vanilla crouching, including automatic crouching under a ceiling.
+        return !SegmentedPhysics.enabled(player) && original.call(player, pose);
     }
 
     @ModifyArg(method = "aiStep", at = @At(value = "INVOKE", target =

@@ -110,6 +110,11 @@ public final class ClientSegmentedHitboxes {
         return new ModelPart[] {model.head, model.body, model.leftArm, model.rightArm, model.leftLeg, model.rightLeg};
     }
 
+    public static void resetJoints(HumanoidModel<?> model) {
+        // The shared player model can still contain world-space joint overrides from the previous draw.
+        for (ModelPart part : parts(model)) part.resetPose();
+    }
+
     public static void apply(HumanoidModel<?> model, SegmentedHitboxPose pose) {
         ModelPart[] parts = parts(model);
         for (int i = 0; i < parts.length; i++) {

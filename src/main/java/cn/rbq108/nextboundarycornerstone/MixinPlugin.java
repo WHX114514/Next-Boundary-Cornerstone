@@ -39,6 +39,9 @@ public class MixinPlugin implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
 
         // TACZ 相关的 Mixin 仅在 TACZ 已安装时启用
+        if (mixinClassName.equals("cn.rbq108.nextboundarycornerstone.Mixin.TACZHitboxHistoryMixin")) {
+            return taczLoaded && isClassAvailable("com.tacz.guns.util.HitboxHelper");
+        }
         if (mixinClassName.equals("cn.rbq108.nextboundarycornerstone.Mixin.TACZSegmentedHitboxMixin")) {
             return taczLoaded && isClassAvailable("com.tacz.guns.util.EntityUtil");
         }

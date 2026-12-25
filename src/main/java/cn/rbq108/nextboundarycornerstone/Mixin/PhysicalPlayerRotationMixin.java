@@ -1,5 +1,6 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
+import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
 import cn.rbq108.nextboundarycornerstone.body.SegmentedHitboxes;
 import cn.rbq108.nextboundarycornerstone.main;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -18,7 +19,7 @@ public abstract class PhysicalPlayerRotationMixin {
             at = @At("HEAD"), cancellable = true)
     private void nextboundary$acceptedPosture(AbstractClientPlayer player, PoseStack stack, float age, float yaw,
                                               float partialTick, CallbackInfo ci) {
-        if (!SegmentedHitboxes.enabled(player)) return;
+        if (InventoryRenderContext.activeFor(player) || !SegmentedHitboxes.enabled(player)) return;
         var pose = cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.get(player).renderHitboxPose(partialTick);
         if (pose == null) return;
         stack.mulPose(new Quaternionf().rotateY((float) Math.PI).rotateX(-pose.swim() * (float) Math.PI / 2));

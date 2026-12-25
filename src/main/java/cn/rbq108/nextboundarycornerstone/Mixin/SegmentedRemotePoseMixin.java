@@ -1,6 +1,7 @@
 package cn.rbq108.nextboundarycornerstone.Mixin;
 
 import cn.rbq108.nextboundarycornerstone.body.ClientSegmentedHitboxes;
+import cn.rbq108.nextboundarycornerstone.body.InventoryRenderContext;
 import cn.rbq108.nextboundarycornerstone.body.SegmentedHitboxes;
 import cn.rbq108.nextboundarycornerstone.body.HandRenderContext;
 import net.minecraft.client.Minecraft;
@@ -14,10 +15,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PlayerModel.class)
 public abstract class SegmentedRemotePoseMixin<T extends LivingEntity> {
+    @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("HEAD"))
+    private void nextboundary$resetPreviewPose(T entity, float swing, float amount, float age, float yaw, float pitch, CallbackInfo ci) {
+        if (InventoryRenderContext.activeFor(entity) && SegmentedHitboxes.enabled(entity)) {
+            ClientSegmentedHitboxes.resetJoints((PlayerModel<?>) (Object) this);
+        }
+    }
+
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void nextboundary$pose(T entity, float swing, float amount, float age, float yaw, float pitch, CallbackInfo ci) {
-        if (!(entity instanceof Player player) || ClientSegmentedHitboxes.isSampling()
-                || HandRenderContext.active() || !SegmentedHitboxes.enabled(player)) return;
+        if (!(entity instanceof Player player) || InventoryRenderContext.activeFor(player)
+                || ClientSegmentedHitboxes.isSampling() || HandRenderContext.active() || !SegmentedHitboxes.enabled(player)) return;
         float partialTick = Minecraft.getInstance().getFrameTime();
         var pose = cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.get(player).renderHitboxPose(partialTick);
         if (pose == null) return;

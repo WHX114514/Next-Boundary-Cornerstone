@@ -32,6 +32,7 @@ public class PlayerRotationAttachment {
     // Transient skeleton/cache: animation snapshots are never saved into player NBT.
     private SegmentedHitboxPose hitboxPose;
     private SegmentedHitboxPose previousHitboxPose;
+    private SegmentedHitboxPose renderTargetHitboxPose;
     private SegmentedHitboxPose renderedHitboxPose;
     private float renderedPartialTick;
     private SegmentedAABB hitbox;
@@ -86,20 +87,39 @@ public class PlayerRotationAttachment {
     }
 
     public void setHitboxPose(SegmentedHitboxPose pose) {
-        previousHitboxPose = hitboxPose;
+        updateHitboxPose(pose);
+        advanceRenderHitboxPose();
+    }
+
+    public void setRemoteHitboxPose(SegmentedHitboxPose pose) {
+        updateHitboxPose(pose);
+        if (pose == null || renderTargetHitboxPose == null) {
+            advanceRenderHitboxPose();
+        }
+    }
+
+    private void updateHitboxPose(SegmentedHitboxPose pose) {
         hitboxPose = pose;
         hitbox = null;
         collision = null;
-        renderedHitboxPose = null;
         aabbModel = null;
-        eyeOffset = renderedEyeOffset = null;
+        eyeOffset = null;
+    }
+
+    /** Advance remote render endpoints with the client tick that owns partialTick. */
+    public void advanceRenderHitboxPose() {
+        previousHitboxPose = renderTargetHitboxPose;
+        renderTargetHitboxPose = hitboxPose;
+        renderedHitboxPose = null;
+        renderedEyeOffset = null;
     }
 
     public SegmentedHitboxPose renderHitboxPose(float partialTick) {
-        if (hitboxPose == null || previousHitboxPose == null || hitboxPose.slim() != previousHitboxPose.slim()) return hitboxPose;
+        if (renderTargetHitboxPose == null || previousHitboxPose == null || previousHitboxPose == renderTargetHitboxPose
+                || renderTargetHitboxPose.slim() != previousHitboxPose.slim()) return renderTargetHitboxPose;
         if (renderedHitboxPose == null || renderedPartialTick != partialTick) {
             renderedPartialTick = partialTick;
-            renderedHitboxPose = SegmentedHitboxPose.interpolate(previousHitboxPose, hitboxPose, partialTick);
+            renderedHitboxPose = SegmentedHitboxPose.interpolate(previousHitboxPose, renderTargetHitboxPose, partialTick);
         }
         return renderedHitboxPose;
     }

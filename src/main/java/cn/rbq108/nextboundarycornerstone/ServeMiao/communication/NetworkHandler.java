@@ -82,7 +82,7 @@ public class NetworkHandler {
                 var attachment = cn.rbq108.nextboundarycornerstone.attachment.PlayerRotationAttachment.get(target);
                 attachment.setQuaternion(payload.quat());
                 attachment.setLowGravity(payload.lowGravity());
-                attachment.setHitboxPose(payload.hitboxPose());
+                attachment.setRemoteHitboxPose(payload.hitboxPose());
                 attachment.setBodyBlocked(payload.bodyConstrained());
             } else if (target == local && payload.bodyConstrained()) {
                 PlayerSent.acceptServerConstraint(payload.hitboxPose());

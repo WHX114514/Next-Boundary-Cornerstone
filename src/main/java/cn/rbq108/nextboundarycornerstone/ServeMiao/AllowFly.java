@@ -33,6 +33,9 @@ public class AllowFly {
                 abilities.flying = false;
                 changed = true;
             }
+        } else if (!abilities.mayfly && abilities.flying && !player.isCreative() && !player.isSpectator()) {
+            abilities.flying = false;
+            changed = true;
         }
         if (changed) player.onUpdateAbilities();
     }

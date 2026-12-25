@@ -17,12 +17,15 @@
     "CrossbowAimMixin",
     "SegmentedInteractionMixin",
     "SegmentedServerInteractionMixin",
+    "TACZHitboxHistoryMixin",
     "TACZSegmentedHitboxMixin",
     "TACZBulletOriginMixin",
     "FlightViewMixin",
+    "SegmentedPlayerPoseMixin",
     "FlightFloatingMixin"
   ],
   "client": [
+    "InventoryEntityPreviewMixin",
     "PauseScreenPreferencesMixin",
     "PhysicalPlayerRotationMixin",
     "FlightItemUseMixin",
